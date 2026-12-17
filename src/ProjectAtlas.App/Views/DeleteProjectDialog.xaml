@@ -1,0 +1,84 @@
+<Window
+    x:Class="ProjectAtlas.App.Views.DeleteProjectDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="删除工程"
+    Width="560"
+    Height="390"
+    ResizeMode="NoResize"
+    Background="{StaticResource CanvasBrush}"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Style="{StaticResource PageTitle}" Text="删除工程" />
+            <TextBlock
+                x:Name="ProjectText"
+                Margin="0,4,0,0"
+                Style="{StaticResource PageSubtitle}"
+                TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="0,20,0,0">
+            <Border Margin="0,0,0,10" Padding="14" Style="{StaticResource Card}">
+                <RadioButton
+                    x:Name="RecycleOption"
+                    GroupName="DeleteMode"
+                    IsChecked="True">
+                    <StackPanel>
+                        <TextBlock FontSize="13" FontWeight="SemiBold" Text="移入 Windows 回收站" />
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            Style="{StaticResource CaptionText}"
+                            Text="可从操作历史中撤销；清空回收站后将无法恢复。"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </RadioButton>
+            </Border>
+            <Border Padding="14" Style="{StaticResource Card}">
+                <RadioButton
+                    x:Name="RemoveRecordOption"
+                    GroupName="DeleteMode">
+                    <StackPanel>
+                        <TextBlock FontSize="13" FontWeight="SemiBold" Text="仅移除管理记录" />
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            Style="{StaticResource CaptionText}"
+                            Text="磁盘上的工程文件保持不变，此操作不会进入撤销历史。"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </RadioButton>
+            </Border>
+        </StackPanel>
+
+        <Grid Grid.Row="3" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource CaptionText}"
+                Text="下一步还会要求二次确认。" />
+            <Button
+                Grid.Column="1"
+                Margin="12,0,0,0"
+                Click="CancelButton_Click"
+                Content="取消"
+                Style="{StaticResource SecondaryButton}" />
+            <Button
+                Grid.Column="2"
+                Margin="8,0,0,0"
+                Click="ContinueButton_Click"
+                Content="继续"
+                Style="{StaticResource PrimaryButton}" />
+        </Grid>
+    </Grid>
+</Window>

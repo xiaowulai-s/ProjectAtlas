@@ -1,0 +1,28 @@
+namespace ProjectAtlas.App.Services;
+
+public interface IUserDialogService
+{
+    string? PickFolder(string title, string? initialDirectory = null);
+
+    string? PickExecutable(string title);
+
+    string? PromptText(string title, string message, string initialValue);
+
+    string? PromptSecret(string title, string message, string initialValue);
+
+    DeleteProjectMode? ChooseDeleteMode(string projectName, string path);
+
+    bool Confirm(string title, string message);
+
+    IReadOnlySet<string>? SelectNewProjects(
+        string rootName,
+        IReadOnlyList<NewProjectCandidate> candidates);
+
+    void ShowError(string title, string message);
+}
+
+public enum DeleteProjectMode
+{
+    RecycleBin,
+    RemoveRecordOnly
+}

@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Version>0.0.1</Version>
+    <Authors>Project Atlas</Authors>
+    <Product>Project Atlas</Product>
+    <Copyright>Copyright (c) 2026</Copyright>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

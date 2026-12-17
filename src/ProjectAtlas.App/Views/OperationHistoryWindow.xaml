@@ -1,0 +1,96 @@
+<Window
+    x:Class="ProjectAtlas.App.Views.OperationHistoryWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="操作历史"
+    Width="940"
+    Height="580"
+    MinWidth="760"
+    MinHeight="440"
+    Background="{StaticResource CanvasBrush}"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Style="{StaticResource PageTitle}" Text="操作历史" />
+                <TextBlock
+                    Margin="0,4,0,0"
+                    Style="{StaticResource PageSubtitle}"
+                    Text="{Binding StatusText}" />
+            </StackPanel>
+            <TextBlock
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Style="{StaticResource CaptionText}"
+                Text="重命名、移动、删除可在此撤销" />
+        </Grid>
+
+        <Border Grid.Row="1" Margin="0,18,0,0" Style="{StaticResource Card}">
+            <Grid>
+                <DataGrid
+                    ItemsSource="{Binding Operations}"
+                    SelectedItem="{Binding SelectedOperation, Mode=TwoWay}"
+                    Style="{StaticResource ProjectsGrid}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Width="125" Binding="{Binding CreatedAtDisplay}" Header="时间" />
+                        <DataGridTextColumn Width="75" Binding="{Binding KindLabel}" Header="类型" />
+                        <DataGridTextColumn Width="140" Binding="{Binding ProjectName}" Header="工程" />
+                        <DataGridTextColumn Width="*" Binding="{Binding SourcePath}" Header="原路径" />
+                        <DataGridTextColumn Width="180" Binding="{Binding DestinationDisplay}" Header="目标路径" />
+                        <DataGridTextColumn Width="80" Binding="{Binding StatusLabel}" Header="状态" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Visibility="{Binding HasOperations, Converter={StaticResource InverseBoolToVisibility}}">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontFamily="Segoe MDL2 Assets"
+                        FontSize="26"
+                        Foreground="#B8C2D3"
+                        Text="&#xE81C;" />
+                    <TextBlock
+                        Margin="0,10,0,0"
+                        Foreground="{StaticResource TextMutedBrush}"
+                        Text="还没有可显示的文件操作记录。" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource CaptionText}"
+                Text="删除撤销依赖 Windows 回收站，回收站清空后无法恢复。" />
+            <Button
+                Grid.Column="1"
+                Margin="12,0,0,0"
+                Command="{Binding UndoSelectedCommand}"
+                Content="撤销选中操作"
+                Style="{StaticResource SecondaryButton}" />
+            <Button
+                Grid.Column="2"
+                Margin="8,0,0,0"
+                Command="{Binding CloseCommand}"
+                Content="关闭"
+                Style="{StaticResource PrimaryButton}" />
+        </Grid>
+    </Grid>
+</Window>
