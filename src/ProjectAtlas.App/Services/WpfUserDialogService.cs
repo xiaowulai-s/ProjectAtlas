@@ -98,6 +98,22 @@ public sealed class WpfUserDialogService : IUserDialogService
             MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
+    public UnsavedChangesChoice? ConfirmUnsavedChanges(string projectName)
+    {
+        var result = MessageBox.Show(
+            $"“{projectName}”有未保存的修改。\n\n是否保存后继续？",
+            "未保存的修改",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Warning,
+            MessageBoxResult.Cancel);
+        return result switch
+        {
+            MessageBoxResult.Yes => UnsavedChangesChoice.Save,
+            MessageBoxResult.No => UnsavedChangesChoice.Discard,
+            _ => null
+        };
+    }
+
     public IReadOnlySet<string>? SelectNewProjects(
         string rootName,
         IReadOnlyList<NewProjectCandidate> candidates)

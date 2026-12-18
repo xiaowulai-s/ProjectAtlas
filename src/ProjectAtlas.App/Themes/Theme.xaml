@@ -27,6 +27,7 @@
     <Color x:Key="PlaceholderTextColor">#A2ABBA</Color>
     <Color x:Key="FavoriteColor">#D99A16</Color>
     <Color x:Key="EmptyIconColor">#9AA5B8</Color>
+    <Color x:Key="ShadowColor">#1F2A44</Color>
 
     <SolidColorBrush x:Key="CanvasBrush" Color="{StaticResource CanvasColor}" />
     <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
@@ -53,6 +54,7 @@
     <SolidColorBrush x:Key="PlaceholderTextBrush" Color="{StaticResource PlaceholderTextColor}" />
     <SolidColorBrush x:Key="FavoriteBrush" Color="{StaticResource FavoriteColor}" />
     <SolidColorBrush x:Key="EmptyIconBrush" Color="{StaticResource EmptyIconColor}" />
+    <SolidColorBrush x:Key="ShadowBrush" Color="{StaticResource ShadowColor}" />
 
     <Style TargetType="Window">
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
@@ -589,7 +591,7 @@
                     Direction="270"
                     Opacity="0.05"
                     ShadowDepth="2"
-                    Color="#1F2A44" />
+                    Color="{StaticResource ShadowColor}" />
             </Setter.Value>
         </Setter>
     </Style>

@@ -18,7 +18,9 @@ public sealed class OperationHistoryItemViewModel
 
     public string ProjectName => Path.GetFileName(Record.SourcePath);
 
-    public string SourcePath => Record.SourcePath;
+    public string SourcePath => string.IsNullOrWhiteSpace(Record.SourcePath)
+        ? Record.DetailsJson
+        : Record.SourcePath;
 
     public string DestinationDisplay => Record.DestinationPath ?? "—";
 
@@ -29,4 +31,6 @@ public sealed class OperationHistoryItemViewModel
             : "不可撤销";
 
     public bool CanUndo => Record.CanUndo;
+
+    public bool IsMetadataOperation => Record.IsMetadataOperation;
 }

@@ -43,6 +43,8 @@ Project Atlas is a local Windows engineering workspace manager. It indexes proje
 - Enhanced Git details with ahead/behind counts, upstream branch, detached HEAD state, recent commit timeline and open-remote action.
 - Added automatic progress signals with manual override, change alerts, project relationships, Ctrl+K command palette and opt-in AI summary settings.
 - Added category, tag and Git-status filters, clickable project links and unified theme color tokens.
+- Added unsaved-change protection, persisted startup view and density settings, scan-difference confirmation and undoable profile updates.
+- Added cached-first background startup scanning, full project paths on cards and tree nodes, resizable three-column workspace, GitHub rate-limit/status display and tighter subproject filtering.
 - Single-instance guard and local rolling application log.
 
 ## Requirements
@@ -89,11 +91,13 @@ artifacts\publish\win-x64\
 artifacts\ProjectAtlas-portable-win-x64.zip
 ```
 
-Compile the installer after installing Inno Setup 6:
+Compile the installer after installing Inno Setup 6 or 7:
 
 ```powershell
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" .\installer\ProjectAtlas.iss
 ```
+
+The generated installer is written to `artifacts\installer\ProjectAtlas-Setup-0.0.3-win-x64.exe`.
 
 ## Project layout
 

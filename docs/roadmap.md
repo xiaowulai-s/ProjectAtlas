@@ -34,6 +34,22 @@
 - Modern light visual redesign.
 - High-DPI-friendly card-based project overview.
 
+## Completed in 0.0.3
+
+- Cached-first startup with background incremental scanning.
+- Dashboard analytics with click-through filters.
+- Enhanced Git state with ahead/behind, upstream, detached HEAD, and recent commits.
+- Automatic progress signals with manual override.
+- Scan-difference confirmation and project path disambiguation.
+- GitHub rate-limit caching, stale-cache messaging, and tighter project discovery.
+
+## Completed in 0.0.2
+
+- SQLite backup/restore and configurable data directory.
+- Tags, categories, favorites, fixed metadata, and batch operations.
+- Lifecycle stages, exports, and advanced filtering.
+- Unified theme controls and project icon extraction.
+
 ## Completed in 0.0.1
 
 - GitHub remote URL parsing and cached language distribution.
@@ -43,10 +59,9 @@
 
 ## Phase 3
 
-- Automatic progress signals: last commit, recent commit count, uncommitted changes and TODO count.
-- Manual override merge rules.
 - Optional AI summaries behind explicit opt-in, source preview and privacy controls.
 - Installer/portable validation and release signing.
+- Deferred: multi-machine sync or cloud backup after privacy and conflict policy confirmation.
 
 ## 产品功能补充建议
 
@@ -71,9 +86,9 @@
 
 ### 推荐优先级
 
-1. **先做 0.0.2**：F-01 数据安全、F-02 标签分类、F-03 批量操作、F-04 生命周期阶段、F-05 清单导出。它们直接解决工程数量增长后的“找得到、管得动、敢操作”问题。
-2. **再做 0.0.3**：F-06 增量扫描、F-07 统计仪表盘、F-08 Git 增强、F-09 自动进度信号。它们把软件从“工程索引器”提升为“工程状态看板”。
-3. **最后做 0.0.4/0.0.5**：提醒、关联关系、快捷键和可选 AI。避免在核心资料模型稳定前过早加入复杂度。
+1. **已完成 0.0.2**：F-01 数据安全、F-02 标签分类、F-03 批量操作、F-04 生命周期阶段、F-05 清单导出。
+2. **已完成 0.0.3**：F-06 增量扫描、F-07 统计仪表盘、F-08 Git 增强、F-09 自动进度信号。
+3. **后续 0.0.4/0.0.5**：提醒、关联关系、快捷键和可选 AI。F-14 多机同步/云端备份暂缓。
 
 ### 需要讨论的取舍
 

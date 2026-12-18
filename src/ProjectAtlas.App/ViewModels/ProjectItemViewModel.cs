@@ -269,6 +269,18 @@ public sealed class ProjectItemViewModel : ObservableObject
 
     public string GitHubErrorDisplay => Record.GitHub?.LastError ?? string.Empty;
 
+    public string GitHubRateLimitDisplay => Record.GitHub is not { RateLimitRemaining: >= 0 } github
+        ? "GitHub API 限额：未知"
+        : github.RateLimitResetAt is { } resetAt
+            ? $"GitHub API 剩余 {github.RateLimitRemaining} 次，重置时间 {resetAt.ToLocalTime():HH:mm}"
+            : $"GitHub API 剩余 {github.RateLimitRemaining} 次";
+
+    public bool IsGitHubCacheStale => Record.GitHub is { } github &&
+                                      (github.LastError is { Length: > 0 } ||
+                                       github.FetchedAt < DateTimeOffset.Now.AddHours(-24));
+
+    public bool ShowGitHubStaleBadge => HasGitHubData && IsGitHubCacheStale;
+
     public IReadOnlyList<GitHubLanguageShare> GitHubLanguages =>
         Record.GitHub?.Languages ?? [];
 

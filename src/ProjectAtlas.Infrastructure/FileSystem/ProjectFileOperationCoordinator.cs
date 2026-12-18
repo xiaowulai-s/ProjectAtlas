@@ -1,5 +1,6 @@
 using ProjectAtlas.Core.Abstractions;
 using ProjectAtlas.Core.Domain;
+using System.Text.Json;
 
 namespace ProjectAtlas.Infrastructure.FileSystem;
 
@@ -137,6 +138,39 @@ public sealed class ProjectFileOperationCoordinator : IProjectFileOperationCoord
         var project = await _repository.GetProjectAsync(projectId, cancellationToken)
                       ?? throw new InvalidOperationException("The project record no longer exists.");
 
+        if (operation.Kind == FileOperationKind.ProfileUpdate)
+        {
+            var profile = project.Profile;
+            var snapshot = DeserializeProfileSnapshot(operation.DetailsJson)
+                           ?? throw new InvalidOperationException("The saved profile snapshot is invalid.");
+            var isLegacySnapshot = string.IsNullOrWhiteSpace(snapshot.AfterJson);
+            if (!isLegacySnapshot &&
+                !ProjectProfileOperationComparer.Matches(profile, snapshot.AfterJson))
+            {
+                throw new InvalidOperationException(
+                    "The project details have changed since this operation and cannot be safely undone.");
+            }
+
+            if (!PathEquals(project.Path, operation.SourcePath))
+            {
+                throw new InvalidOperationException(
+                    "The project path has changed and this metadata operation cannot be safely undone.");
+            }
+
+            var previous = JsonSerializer.Deserialize<ProjectProfile>(snapshot.BeforeJson)
+                           ?? throw new InvalidOperationException("The saved profile snapshot is invalid.");
+            if (isLegacySnapshot && !PathEquals(project.Path, operation.SourcePath))
+            {
+                throw new InvalidOperationException(
+                    "The project path has changed and this metadata operation cannot be safely undone.");
+            }
+
+            previous.ProjectId = projectId;
+            await _repository.SaveProfileAsync(previous, cancellationToken);
+            await _repository.MarkFileOperationUndoneAsync(operation.Id, cancellationToken);
+            return;
+        }
+
         switch (operation.Kind)
         {
             case FileOperationKind.Delete:
@@ -254,4 +288,40 @@ public sealed class ProjectFileOperationCoordinator : IProjectFileOperationCoord
             Path.TrimEndingDirectorySeparator(left),
             Path.TrimEndingDirectorySeparator(right),
             StringComparison.OrdinalIgnoreCase);
+
+    private static ProfileOperationSnapshot? DeserializeProfileSnapshot(string detailsJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(detailsJson);
+            if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("BeforeJson", out _) &&
+                document.RootElement.TryGetProperty("AfterJson", out _))
+            {
+                return JsonSerializer.Deserialize<ProfileOperationSnapshot>(detailsJson);
+            }
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            var legacyProfile = JsonSerializer.Deserialize<ProjectProfile>(detailsJson);
+            if (legacyProfile is null)
+            {
+                return null;
+            }
+
+            return new ProfileOperationSnapshot
+            {
+                BeforeJson = detailsJson,
+                AfterJson = string.Empty
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

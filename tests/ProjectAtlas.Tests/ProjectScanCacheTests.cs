@@ -95,7 +95,7 @@ public sealed class ProjectScanCacheTests
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "SELECT value FROM app_meta WHERE key = 'schema_version';";
-        Assert.Equal("7", Convert.ToString(await version.ExecuteScalarAsync()));
+        Assert.Equal("8", Convert.ToString(await version.ExecuteScalarAsync()));
         SqliteConnection.ClearAllPools();
     }
 }

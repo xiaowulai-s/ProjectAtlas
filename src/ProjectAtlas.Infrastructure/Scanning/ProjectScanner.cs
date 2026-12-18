@@ -15,7 +15,13 @@ public sealed class ProjectScanner : IProjectScanner
         "build.gradle",
         "build.gradle.kts",
         "go.mod",
-        "composer.json"
+        "composer.json",
+        "requirements.txt",
+        "environment.yml",
+        "Dockerfile",
+        "docker-compose.yml",
+        "docker-compose.yaml",
+        "Makefile"
     ];
 
     private static readonly string[] MarkerFilePatterns =
@@ -27,6 +33,29 @@ public sealed class ProjectScanner : IProjectScanner
     ];
 
     private const int MaxSubprojectDepth = 1;
+
+    private static readonly HashSet<string> NonProjectDirectoryNames =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "docs", "doc", "documentation", "storage", "logs", "log", "tmp", "temp",
+            "artifacts", "public", "static", "assets", "resources", "config", "configs",
+            "scripts", "tools", "workspace", "workspaces", "examples", "example", "samples",
+            "sample", "demos", "demo", "tests", "test", "fixtures", "mocks", "benchmarks",
+            "packages", "site-packages", "node_modules", "vendor", "third_party", "third-party",
+            "dist", "build", "out", "target", "bin", "obj", "coverage", "cache", "caches",
+            "src", "source", "sources", "apps", "backend", "frontend", "server", "client",
+            "web", "api", "ui", "shared", "common", "core", "infrastructure", "domain",
+            "migrations", "database", "data", "models", "services", "controllers", "routes",
+            "components", "pages", "views", "styles", "themes", "locales", "i18n",
+            "templates", "plugins", "extensions", "features", "layouts", "hooks",
+            "utils", "helpers", "lib", "libs", "include", "includes", "internal", "cmd",
+            "deploy", "deployment", "k8s", "helm", "infra", "infrastructure", "ci", "cd",
+            "docker", "images", "media", "uploads", "downloads", "releases", "release",
+            "backup", "backups", ".git", ".github", ".vscode", ".idea", ".vs", ".claude",
+            ".codex", ".agents", ".cursor", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+            ".next", ".nuxt", ".cache", ".turbo", ".venv", "venv", "__pycache__",
+            "module"
+        };
 
     private readonly ProjectDescriptionExtractor _descriptionExtractor = new();
     private static readonly ProgressSignalScanner ProgressSignalScanner = new();
@@ -319,7 +348,12 @@ public sealed class ProjectScanner : IProjectScanner
                          .OrderBy(directory => directory.Name, StringComparer.OrdinalIgnoreCase))
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                var childContainsMarker = ContainsProjectMarker(child.FullName);
+                if (IsStructuralDirectory(child))
+                {
+                    continue;
+                }
+
+                var childContainsMarker = IsExplicitSubproject(child);
                 var nextNearestProject = childContainsMarker ? child.FullName : nearestProjectPath;
 
                 if (childContainsMarker)
@@ -366,6 +400,56 @@ public sealed class ProjectScanner : IProjectScanner
 
             return false;
         }
+
+        private static bool IsExplicitSubproject(DirectoryInfo directory)
+        {
+            if (IsStructuralDirectory(directory) ||
+                directory.Name.StartsWith('.') ||
+                directory.Name.EndsWith("-cache", StringComparison.OrdinalIgnoreCase) ||
+                directory.Name.EndsWith("_cache", StringComparison.OrdinalIgnoreCase) ||
+                directory.Name.EndsWith("-backup", StringComparison.OrdinalIgnoreCase) ||
+                directory.Name.EndsWith("_backup", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (Directory.Exists(Path.Combine(directory.FullName, ".git")))
+            {
+                return true;
+            }
+
+            var hasManifest = MarkerFileNames
+                .Where(marker => marker != ".git" &&
+                                 !string.Equals(marker, "README.md", StringComparison.OrdinalIgnoreCase))
+                .Any(marker => File.Exists(Path.Combine(directory.FullName, marker)));
+            var hasSolution = MarkerFilePatterns.Any(pattern =>
+                {
+                    try
+                    {
+                        return Directory.EnumerateFiles(
+                                directory.FullName,
+                                pattern,
+                                SearchOption.TopDirectoryOnly)
+                            .Any();
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                });
+            if (!hasManifest && !hasSolution)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsStructuralDirectory(DirectoryInfo directory) =>
+            NonProjectDirectoryNames.Contains(directory.Name) ||
+            directory.Name.Equals("engine", StringComparison.OrdinalIgnoreCase) ||
+            directory.Name.Equals("pc", StringComparison.OrdinalIgnoreCase) ||
+            directory.Name.Equals("web-ui", StringComparison.OrdinalIgnoreCase);
 
         private static List<FolderEntry> BuildFolderEntries(
             string projectPath,

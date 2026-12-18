@@ -15,7 +15,9 @@ public sealed class HexColorToBrushConverter : IValueConverter
 
         try
         {
-            return (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+            var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+            brush.Freeze();
+            return brush;
         }
         catch
         {

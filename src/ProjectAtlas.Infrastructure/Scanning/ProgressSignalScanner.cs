@@ -28,6 +28,12 @@ public sealed class ProgressSignalScanner
         @"\bFIXME\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly string[] IgnoredDirectoryPrefixes =
+    [
+        ".", "node_modules", "venv", "dist", "build", "out", "coverage",
+        "__pycache__", "bin", "obj", "target"
+    ];
+
     public (int TodoCount, int FixmeCount) ScanTodoCounts(string projectPath)
     {
         if (!Directory.Exists(projectPath))
@@ -81,9 +87,10 @@ public sealed class ProgressSignalScanner
 
                 foreach (var directory in Directory.EnumerateDirectories(current))
                 {
-                    if (!IgnoredDirectories.Contains(
-                            Path.GetFileName(directory),
-                            StringComparer.OrdinalIgnoreCase))
+                    var name = Path.GetFileName(directory);
+                    if (!IgnoredDirectories.Contains(name, StringComparer.OrdinalIgnoreCase) &&
+                        !IgnoredDirectoryPrefixes.Any(prefix =>
+                            name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
                     {
                         directories.Push((directory, depth + 1));
                     }

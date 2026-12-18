@@ -1,5 +1,5 @@
 #define MyAppName "Project Atlas"
-#define MyAppVersion "0.0.2"
+#define MyAppVersion "0.0.3"
 #define MyAppPublisher "Project Atlas"
 #define MyAppExeName "ProjectAtlas.exe"
 

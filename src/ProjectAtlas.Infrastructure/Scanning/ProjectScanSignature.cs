@@ -43,6 +43,8 @@ public static class ProjectScanSignature
             }
 
             Append(hash, root.LastWriteTimeUtc.Ticks.ToString());
+            var gitPath = Path.Combine(projectPath, ".git");
+            Append(hash, Directory.Exists(gitPath) ? "git" : File.Exists(gitPath) ? "git-file" : "no-git");
             foreach (var directory in Directory
                          .EnumerateDirectories(projectPath)
                          .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
@@ -70,9 +72,9 @@ public static class ProjectScanSignature
                 Append(hash, info.LastWriteTimeUtc.Ticks.ToString());
             }
 
-            var gitDirectory = Path.Combine(projectPath, ".git");
-            if (Directory.Exists(gitDirectory))
+            if (Directory.Exists(gitPath))
             {
+                var gitDirectory = gitPath;
                 foreach (var gitFile in new[] { "HEAD", "index" })
                 {
                     var path = Path.Combine(gitDirectory, gitFile);
@@ -111,6 +113,7 @@ public static class ProjectScanSignature
     }
 
     private static bool IsIgnoredDirectory(string name) =>
+        name.StartsWith('.') ||
         name is ".git" or "node_modules" or "venv" or ".venv" or "__pycache__" or
             "build" or "dist" or "bin" or "obj" or "target" or ".idea" or ".vs" or
             ".next" or ".nuxt" or "coverage" or ".cache" or "cache" or

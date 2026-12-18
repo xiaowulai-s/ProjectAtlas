@@ -43,6 +43,9 @@ public partial class SettingsViewModel : ObservableObject
     private bool _isAiSummaryEnabled;
 
     [ObservableProperty]
+    private string _startupView = "overview";
+
+    [ObservableProperty]
     private int _backupIntervalHours = BackupPolicy.DefaultIntervalHours;
 
     [ObservableProperty]
@@ -92,6 +95,7 @@ public partial class SettingsViewModel : ObservableObject
                 await _repository.GetSettingAsync("ai.summary.enabled"),
                 "true",
                 StringComparison.OrdinalIgnoreCase);
+            StartupView = await _repository.GetSettingAsync("workspace.startupView") ?? "overview";
             IsAutomaticBackupEnabled = policy.IsAutomaticEnabled;
             BackupIntervalHours = policy.IntervalHours;
             BackupRetentionCount = policy.RetentionCount;
@@ -149,6 +153,13 @@ public partial class SettingsViewModel : ObservableObject
             "ai.summary.enabled",
             IsAiSummaryEnabled ? "true" : "false");
         StatusText = IsAiSummaryEnabled ? "AI 语义摘要已启用。" : "AI 语义摘要已关闭。";
+    }
+
+    [RelayCommand]
+    private async Task SaveWorkspaceSettingsAsync()
+    {
+        await _repository.SaveSettingAsync("workspace.startupView", StartupView);
+        StatusText = "工作台启动视图已保存。";
     }
 
     [RelayCommand]

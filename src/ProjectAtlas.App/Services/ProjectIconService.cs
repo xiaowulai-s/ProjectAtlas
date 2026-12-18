@@ -139,6 +139,7 @@ public sealed class ProjectIconService : IProjectIconService
     private static bool IsIgnoredDirectoryName(string? name) =>
         string.IsNullOrWhiteSpace(name) ||
         name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith('.') ||
         name.Equals("node_modules", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("venv", StringComparison.OrdinalIgnoreCase) ||
         name.Equals(".venv", StringComparison.OrdinalIgnoreCase) ||

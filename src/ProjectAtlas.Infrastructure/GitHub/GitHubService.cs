@@ -91,9 +91,9 @@ public sealed class GitHubService : IGitHubService, IDisposable
             repositoryRequest,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
+        CaptureRateLimit(cache, repositoryResponse);
         EnsureRateLimitHandled(repositoryResponse);
 
-        var metadataUpdated = false;
         if (repositoryResponse.StatusCode != HttpStatusCode.NotModified)
         {
             await EnsureSuccessAsync(repositoryResponse, cancellationToken);
@@ -108,16 +108,9 @@ public sealed class GitHubService : IGitHubService, IDisposable
             cache.ETag = repositoryResponse.Headers.ETag?.Tag ?? string.Empty;
             cache.FetchedAt = DateTimeOffset.Now;
             cache.MetadataFetchedAt = DateTimeOffset.Now;
-            metadataUpdated = true;
         }
 
         await FetchLanguagesCoreAsync(repository, cache, cancellationToken);
-        metadataUpdated = true;
-
-        if (!metadataUpdated)
-        {
-            cache.FetchedAt = DateTimeOffset.Now;
-        }
 
         cache.LastError = null;
         return cache;
@@ -147,6 +140,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
             languagesRequest,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
+        CaptureRateLimit(cache, languagesResponse);
         EnsureRateLimitHandled(languagesResponse);
 
         if (languagesResponse.StatusCode == HttpStatusCode.NotModified)
@@ -199,7 +193,9 @@ public sealed class GitHubService : IGitHubService, IDisposable
             Languages = previousCache?.Languages.ToList() ?? [],
             LanguagesRawJson = previousCache?.LanguagesRawJson ?? "{}",
             FetchedAt = previousCache?.FetchedAt ?? DateTimeOffset.MinValue,
-            MetadataFetchedAt = previousCache?.MetadataFetchedAt
+            MetadataFetchedAt = previousCache?.MetadataFetchedAt,
+            RateLimitRemaining = previousCache?.RateLimitRemaining ?? -1,
+            RateLimitResetAt = previousCache?.RateLimitResetAt
         };
 
     public void Dispose()
@@ -237,6 +233,23 @@ public sealed class GitHubService : IGitHubService, IDisposable
                 string.IsNullOrWhiteSpace(reset)
                     ? "GitHub API rate limit exceeded."
                     : $"GitHub API rate limit exceeded. Reset at {DateTimeOffset.FromUnixTimeSeconds(long.Parse(reset)):yyyy-MM-dd HH:mm:ss}.");
+        }
+    }
+
+    private static void CaptureRateLimit(
+        GitHubRepositoryCache cache,
+        HttpResponseMessage response)
+    {
+        if (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remainingValues) &&
+            int.TryParse(remainingValues.FirstOrDefault(), out var remaining))
+        {
+            cache.RateLimitRemaining = remaining;
+        }
+
+        if (response.Headers.TryGetValues("X-RateLimit-Reset", out var resetValues) &&
+            long.TryParse(resetValues.FirstOrDefault(), out var resetUnix))
+        {
+            cache.RateLimitResetAt = DateTimeOffset.FromUnixTimeSeconds(resetUnix);
         }
     }
 

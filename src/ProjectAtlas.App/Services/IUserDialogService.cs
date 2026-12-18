@@ -18,6 +18,8 @@ public interface IUserDialogService
 
     bool Confirm(string title, string message);
 
+    UnsavedChangesChoice? ConfirmUnsavedChanges(string projectName);
+
     IReadOnlySet<string>? SelectNewProjects(
         string rootName,
         IReadOnlyList<NewProjectCandidate> candidates);
@@ -29,4 +31,11 @@ public enum DeleteProjectMode
 {
     RecycleBin,
     RemoveRecordOnly
+}
+
+public enum UnsavedChangesChoice
+{
+    Save,
+    Discard,
+    Cancel
 }

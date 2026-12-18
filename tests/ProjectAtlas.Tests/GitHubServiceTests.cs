@@ -116,6 +116,29 @@ public sealed class GitHubServiceTests
         Assert.Equal("test-token", requests[0].Headers.Authorization?.Parameter);
     }
 
+    [Fact]
+    public async Task Captures_rate_limit_headers_in_cache()
+    {
+        var handler = new RecordingHandler(
+            _ =>
+            {
+                var response = JsonResponse("""{"C#": 10}""", "\"lang\"");
+                response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "57");
+                response.Headers.TryAddWithoutValidation(
+                    "X-RateLimit-Reset",
+                    DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeSeconds().ToString());
+                return response;
+            },
+            []);
+        using var service = new GitHubService(new FakeSecretStore(), handler);
+        var repository = service.ParseRepository("https://github.com/owner/repo")!;
+
+        var cache = await service.FetchLanguagesAsync(Guid.NewGuid(), repository);
+
+        Assert.Equal(57, cache.RateLimitRemaining);
+        Assert.NotNull(cache.RateLimitResetAt);
+    }
+
     private static HttpResponseMessage JsonResponse(string json, string etag)
     {
         var response = new HttpResponseMessage(HttpStatusCode.OK)

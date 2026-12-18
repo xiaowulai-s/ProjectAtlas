@@ -59,7 +59,7 @@
                         HorizontalAlignment="Center"
                         FontFamily="Segoe MDL2 Assets"
                         FontSize="26"
-                        Foreground="#B8C2D3"
+                        Foreground="{StaticResource EmptyIconBrush}"
                         Text="&#xE81C;" />
                     <TextBlock
                         Margin="0,10,0,0"

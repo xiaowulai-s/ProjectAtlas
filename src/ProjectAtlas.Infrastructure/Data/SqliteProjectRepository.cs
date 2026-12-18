@@ -249,6 +249,20 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 cancellationToken: cancellationToken));
         }
 
+        if (!githubColumns.Contains("rate_limit_remaining"))
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "ALTER TABLE github_cache ADD COLUMN rate_limit_remaining INTEGER NOT NULL DEFAULT -1;",
+                cancellationToken: cancellationToken));
+        }
+
+        if (!githubColumns.Contains("rate_limit_reset_at"))
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "ALTER TABLE github_cache ADD COLUMN rate_limit_reset_at TEXT NULL;",
+                cancellationToken: cancellationToken));
+        }
+
         var profileColumns = (await connection.QueryAsync<string>(new CommandDefinition(
             "SELECT name FROM pragma_table_info('profiles');",
             cancellationToken: cancellationToken))).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -297,7 +311,7 @@ public sealed class SqliteProjectRepository : IProjectRepository
         await connection.ExecuteAsync(new CommandDefinition(
             """
             INSERT INTO app_meta(key, value)
-            VALUES('schema_version', '7')
+            VALUES('schema_version', '8')
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """,
             cancellationToken: cancellationToken));
@@ -511,11 +525,13 @@ public sealed class SqliteProjectRepository : IProjectRepository
             INSERT INTO github_cache(
                 project_id, repository_full_name, repository_url, default_branch,
                 description, topics_json, stars, forks, etag, languages_json,
-                languages_etag, languages_raw_json, fetched_at, metadata_fetched_at, last_error)
+                languages_etag, languages_raw_json, fetched_at, metadata_fetched_at, last_error,
+                rate_limit_remaining, rate_limit_reset_at)
             VALUES(
                 @ProjectId, @RepositoryFullName, @RepositoryUrl, @DefaultBranch,
                 @Description, @TopicsJson, @Stars, @Forks, @ETag, @LanguagesJson,
-                @LanguagesETag, @LanguagesRawJson, @FetchedAt, @MetadataFetchedAt, @LastError)
+                @LanguagesETag, @LanguagesRawJson, @FetchedAt, @MetadataFetchedAt, @LastError,
+                @RateLimitRemaining, @RateLimitResetAt)
             ON CONFLICT(project_id) DO UPDATE SET
                 repository_full_name = excluded.repository_full_name,
                 repository_url = excluded.repository_url,
@@ -530,7 +546,9 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 languages_raw_json = excluded.languages_raw_json,
                 fetched_at = excluded.fetched_at,
                 metadata_fetched_at = excluded.metadata_fetched_at,
-                last_error = excluded.last_error;
+                last_error = excluded.last_error,
+                rate_limit_remaining = excluded.rate_limit_remaining,
+                rate_limit_reset_at = excluded.rate_limit_reset_at;
             """,
             new
             {
@@ -548,7 +566,9 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 cache.LanguagesRawJson,
                 FetchedAt = cache.FetchedAt.ToString("O"),
                 MetadataFetchedAt = cache.MetadataFetchedAt?.ToString("O"),
-                cache.LastError
+                cache.LastError,
+                cache.RateLimitRemaining,
+                RateLimitResetAt = cache.RateLimitResetAt?.ToString("O")
             },
             cancellationToken: cancellationToken));
     }
@@ -2058,7 +2078,9 @@ public sealed class SqliteProjectRepository : IProjectRepository
             LanguagesRawJson = row.LanguagesRawJson,
             FetchedAt = ParseDate(row.FetchedAt) ?? DateTimeOffset.MinValue,
             MetadataFetchedAt = ParseDate(row.MetadataFetchedAt),
-            LastError = row.LastError
+            LastError = row.LastError,
+            RateLimitRemaining = row.RateLimitRemaining,
+            RateLimitResetAt = ParseDate(row.RateLimitResetAt)
         };
 
     private static FileOperationRecord MapFileOperation(FileOperationRow row) =>
@@ -2258,6 +2280,8 @@ internal sealed class GitHubRow
     public string FetchedAt { get; set; } = string.Empty;
     public string? MetadataFetchedAt { get; set; }
     public string? LastError { get; set; }
+    public int RateLimitRemaining { get; set; } = -1;
+    public string? RateLimitResetAt { get; set; }
 }
 
 internal sealed class ScanSignatureRow

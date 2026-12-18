@@ -45,10 +45,10 @@ public partial class TextPromptDialog : Window
 
     private void ConfirmButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(Value))
+        if (SecretBox.Visibility != Visibility.Visible && string.IsNullOrWhiteSpace(Value))
         {
             MessageBox.Show(
-                "Name cannot be empty.",
+                "内容不能为空。",
                 "Project Atlas",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

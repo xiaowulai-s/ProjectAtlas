@@ -112,7 +112,13 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DataContext.IsCompactDensity, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter Property="Margin" Value="0,0,0,5" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
+
 
         <Style x:Key="LanguageSegmentStyle" TargetType="Border">
             <Setter Property="Margin" Value="0,0,2,0" />
@@ -200,9 +206,11 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" />
+            <ColumnDefinition Width="260" MinWidth="220" MaxWidth="360" />
+            <ColumnDefinition Width="5" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="405" />
+            <ColumnDefinition Width="5" />
+            <ColumnDefinition Width="405" MinWidth="320" MaxWidth="560" />
         </Grid.ColumnDefinitions>
 
         <Border
@@ -436,7 +444,15 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Column="1">
+        <GridSplitter
+            Grid.Column="1"
+            HorizontalAlignment="Stretch"
+            Background="Transparent"
+            ResizeBehavior="PreviousAndNext"
+            ResizeDirection="Columns"
+            ShowsPreview="False" />
+
+        <Grid Grid.Column="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="2" />
@@ -448,6 +464,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="270" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -462,6 +479,12 @@
                         FontSize="10"
                         Foreground="{StaticResource AccentBrush}"
                         Text="{Binding ScanProgressText}" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        FontSize="10"
+                        Foreground="{StaticResource TextMutedBrush}"
+                        Text="{Binding ScanStatusLabel}"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
 
                 <Border
@@ -531,6 +554,13 @@
                     Command="{Binding ExportProjectsCommand}"
                     Content="导出清单"
                     Style="{StaticResource SecondaryButton}" />
+                <Button
+                    Grid.Column="5"
+                    Margin="10,0,0,0"
+                    VerticalAlignment="Center"
+                    Command="{Binding ToggleDensityCommand}"
+                    Content="{Binding DensityLabel, StringFormat=密度：{0}}"
+                    Style="{StaticResource SecondaryButton}" />
             </Grid>
 
             <ProgressBar
@@ -547,7 +577,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="16" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
@@ -762,7 +792,7 @@
                     </Border>
 
                     <Border
-                        Grid.Row="5"
+                        Grid.Row="4"
                         Padding="0"
                         Background="Transparent"
                         BorderThickness="0">
@@ -851,6 +881,13 @@
                                                     Style="{StaticResource CaptionText}"
                                                     Text="{Binding Breadcrumb}"
                                                     TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Margin="0,1,0,0"
+                                                        FontSize="10"
+                                                        Foreground="{StaticResource TextMutedBrush}"
+                                                        Text="{Binding Path}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        ToolTip="{Binding Path}" />
 
                                                 <WrapPanel
                                                     Margin="0,7,0,0"
@@ -1335,8 +1372,16 @@
             </Grid>
         </Grid>
 
+        <GridSplitter
+            Grid.Column="3"
+            HorizontalAlignment="Stretch"
+            Background="Transparent"
+            ResizeBehavior="PreviousAndNext"
+            ResizeDirection="Columns"
+            ShowsPreview="False" />
+
         <Border
-            Grid.Column="2"
+            Grid.Column="4"
             Background="{StaticResource SurfaceBrush}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="1,0,0,0">
@@ -1920,6 +1965,29 @@
                                             Foreground="{StaticResource WarningBrush}"
                                             Text="{Binding SelectedProject.GitHubErrorDisplay}"
                                             TextWrapping="Wrap" />
+                                    </Border>
+
+                                    <Border
+                                        Margin="0,12,0,0"
+                                        Padding="10,8"
+                                        Background="{StaticResource SurfaceAltBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="9">
+                                        <StackPanel>
+                                            <TextBlock
+                                                FontSize="11"
+                                                Foreground="{StaticResource TextSecondaryBrush}"
+                                                Text="{Binding SelectedProject.GitHubRateLimitDisplay}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Margin="0,5,0,0"
+                                                FontSize="11"
+                                                Foreground="{StaticResource WarningBrush}"
+                                                Text="当前显示的是上次缓存；同步失败时不会清除已有资料。"
+                                                Visibility="{Binding SelectedProject.IsGitHubCacheStale, Converter={StaticResource BoolToVisibility}}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
                                     </Border>
 
                                     <Border

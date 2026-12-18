@@ -135,6 +135,33 @@
 
                 <Border Margin="0,14,0,0" Padding="18" Style="{StaticResource Card}">
                     <StackPanel>
+                        <TextBlock Style="{StaticResource SectionLabel}" Text="工作台" />
+                        <TextBlock
+                            Margin="0,6,0,0"
+                            FontSize="11"
+                            Foreground="{StaticResource TextMutedBrush}"
+                            Text="选择启动时默认打开的工作台视图。" />
+                        <ComboBox
+                            Width="180"
+                            Margin="0,8,0,0"
+                            HorizontalAlignment="Left"
+                            SelectedValuePath="Tag"
+                            SelectedValue="{Binding StartupView, Mode=TwoWay}">
+                            <ComboBoxItem Content="工程总览" Tag="overview" />
+                            <ComboBoxItem Content="工程树" Tag="tree" />
+                            <ComboBoxItem Content="仪表盘" Tag="dashboard" />
+                        </ComboBox>
+                        <Button
+                            Margin="0,10,0,0"
+                            HorizontalAlignment="Left"
+                            Command="{Binding SaveWorkspaceSettingsCommand}"
+                            Content="保存工作台设置"
+                            Style="{StaticResource SecondaryButton}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Margin="0,14,0,0" Padding="18" Style="{StaticResource Card}">
+                    <StackPanel>
                         <TextBlock Style="{StaticResource SectionLabel}" Text="备份列表" />
                         <TextBlock
                             Margin="0,6,0,0"

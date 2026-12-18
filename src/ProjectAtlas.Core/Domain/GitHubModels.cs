@@ -23,6 +23,8 @@ public sealed class GitHubRepositoryCache
     public DateTimeOffset FetchedAt { get; set; }
     public DateTimeOffset? MetadataFetchedAt { get; set; }
     public string? LastError { get; set; }
+    public int RateLimitRemaining { get; set; } = -1;
+    public DateTimeOffset? RateLimitResetAt { get; set; }
     public string LanguagesRawJson { get; set; } = "{}";
 
     public bool HasMetadata => MetadataFetchedAt is not null;

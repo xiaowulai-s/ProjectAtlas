@@ -39,7 +39,7 @@ public sealed class ProjectMetadataTests
         await connection.OpenAsync();
         var version = await connection.ExecuteScalarAsync<string>(
             "SELECT value FROM app_meta WHERE key = 'schema_version';");
-        Assert.Equal("7", version);
+        Assert.Equal("8", version);
         SqliteConnection.ClearAllPools();
     }
 

@@ -4,7 +4,7 @@ namespace ProjectAtlas.Infrastructure.Data;
 
 internal static class DatabaseCopyUtility
 {
-    public const int CurrentSchemaVersion = 7;
+    public const int CurrentSchemaVersion = 8;
 
     public static async Task BackupDatabaseAsync(
         string sourcePath,

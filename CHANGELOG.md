@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.3
+
+- Added cached-first startup with background incremental scanning and preserved search, filter, selection, and unsaved-edit state.
+- Added scan-difference confirmation for new, missing, recovered, exclusion, and root availability changes.
+- Added full project paths to project cards and tree nodes for duplicate-name disambiguation.
+- Added resizable three-column workspace splitters and keyboard view navigation.
+- Added saved window-size restoration and safe close-time persistence.
+- Added GitHub API rate-limit remaining/reset caching and stale-cache failure messaging.
+- Added schema v8 migration for GitHub rate-limit cache fields while preserving existing data.
+- Tightened project/subproject discovery to ignore cache, documentation, framework structure, and dependency folders while retaining explicit nested projects.
+- Added profile-update undo conflict checks with backward compatibility for legacy snapshots.
+- Added unsaved-change protection, close confirmation, and rollback-safe project switching.
+- Added release validation for the self-contained portable build and Inno Setup installer.
+
 ## 0.0.2
 
 - Added SQLite online database backup and restore with integrity and schema validation.
@@ -32,6 +46,14 @@
 - Added change alerts for new projects, pending summaries, GitHub failures and inactive repositories.
 - Added project relationship links, Ctrl+K command palette and opt-in AI semantic summary settings.
 - Added category, tag and Git-status filters, clickable project links and unified theme color tokens.
+- Added unsaved-change protection, persisted workspace startup/density settings, scan-difference confirmation and undoable profile edits.
+- Added cached-first startup with background scanning and preserved search/filter/edit state.
+- Added full project paths to project cards and tree nodes for duplicate-name disambiguation.
+- Added resizable three-column workspace splitters and keyboard view navigation.
+- Added GitHub API rate-limit caching, reset time display and stale-cache failure messaging.
+- Tightened project/subproject discovery to ignore cache, documentation, framework structure and dependency folders.
+- Added profile-update undo conflict checks with backward compatibility for legacy snapshots.
+- Added schema v8 migration for GitHub rate-limit cache fields while preserving existing data.
 
 ## 0.0.1
 
