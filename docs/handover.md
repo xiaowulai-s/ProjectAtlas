@@ -1,7 +1,7 @@
 # Project Atlas 项目交接文档
 
 > 交接日期：2026-12-17
-> 交接版本：`0.0.1`
+> 交接版本：`0.0.2`
 > 当前目录：`D:\Demo\Text\ProjectAtlas`
 > GitHub：https://github.com/xiaowulai-s/ProjectAtlas
 
@@ -18,7 +18,7 @@ Project Atlas 是一个本地 Windows 工程管理桌面软件，用于管理多
 | GitHub 缓存记录 | 38 个 |
 | GitHub 成功同步 | 31 个 |
 | GitHub 同步失败 | 7 个（远程地址不存在或当前账号无权限，404） |
-| SQLite schema 版本 | 3 |
+| SQLite schema 版本 | 4 |
 | 数据库大小 | 约 7.1 MB（另有 WAL/SHM 文件） |
 | 便携版压缩包 | 约 65.6 MB |
 
@@ -53,6 +53,18 @@ Project Atlas 是一个本地 Windows 工程管理桌面软件，用于管理多
 - 支持手动填写进度百分比和状态备注。
 - 支持完整目录/文件树快照，默认忽略 `.git`、`node_modules`、`venv`、`build`、`dist`、缓存等目录。
 - 忽略规则可编辑、启用、禁用、删除；支持根目录相对路径和 `!` 反选。
+- 支持 SQLite 在线备份、自动备份策略、备份保留与恢复前安全备份。
+- 支持数据目录设置；切换与恢复在下次启动生效，目标已有数据库不覆盖，工程根目录内禁止作为数据目录。
+- 支持工程固定元数据：分类、标签、收藏、生命周期阶段、优先级、负责人和项目链接，并支持收藏/阶段/优先级筛选。
+- 左侧根目录导航同时显示完整路径，用于区分同名根目录；筛选下拉框、滑块、进度条、复选框和滚动条统一使用浅色主题。
+- 扫描器仅将含项目标记或 README 的一级目录纳入工程，并将子工程发现限制在工程下两层，减少示例/SDK/依赖目录造成的工程数量膨胀。
+- 统计卡片可点击筛选全部、在线、路径缺失和待确认摘要；缺失记录不进入默认列表与工程总数，可在缺失筛选中查看并清理。
+- 工程卡片优先显示项目可执行文件的真实 Windows 图标，无法解析时回退到 Project Atlas 应用图标。
+- 支持将当前筛选工程清单导出为 Markdown、CSV（UTF-8 BOM）或 JSON，可选包含已排除工程和路径缺失记录，输出位置由用户选择。
+- 启动扫描采用增量模式，复用签名未变化的工程资料与目录快照；手动刷新执行完整扫描。SQLite schema 升级为 `5`，新增 `project_scan_cache` 表。
+- 新增仪表盘视图，展示阶段、优先级、分类、技术栈、GitHub 语言和根目录分布；工程图标改为后台有界搜索并异步回填，避免启动卡死。
+- Git 详情增强为 ahead/behind、上游分支、detached HEAD、最近提交时间线和 HTTP/HTTPS 远程仓库打开；SQLite schema 升级为 `6`。
+- 自动进度信号、变更提醒、关联工程、Ctrl+K 命令面板和可选 AI 语义摘要设置已加入；AI 摘要默认关闭，本地占位实现不上传源码。SQLite schema 升级为 `7`。
 
 ### 3.2 Git 与 GitHub
 
@@ -230,7 +242,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 
 - `dotnet --version`：`10.0.401`
 - Release 编译：`0` 警告、`0` 错误
 - 自动化测试：`27` 项通过，`1` 项回收站桌面交互测试在非交互/沙箱环境跳过
-- 便携版版本：`0.0.1`
+- 便携版版本：`0.0.2`
 - 便携版 ZIP：`artifacts\ProjectAtlas-portable-win-x64.zip`
 - ZIP SHA-256：`4E22FAE489A7E7DF96E26188857CB0C22BE63C8A082E4AE9C22DBCC920205AC0`
 
@@ -240,8 +252,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 
 
 - 本地分支：`main`
 - 远端：`origin` → `https://github.com/xiaowulai-s/ProjectAtlas.git`
-- 当前提交：`e01a452`（`Implement Project Atlas v0.0.1`）
-- 标签：`v0.0.1`
+- 当前版本：`0.0.2`（本次提交）
+- 回退标签：`v0.0.1`
 - 本地存在未提交修改：`docs/roadmap.md`（产品路线图补充，尚未提交）
 - 本地有 `.gitignore`，`bin/`、`obj/`、`artifacts/`、`*.db`、`*.log` 不会提交
 

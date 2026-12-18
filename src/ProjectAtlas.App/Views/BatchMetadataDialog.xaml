@@ -1,0 +1,84 @@
+<Window
+    x:Class="ProjectAtlas.App.Views.BatchMetadataDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="批量编辑工程属性"
+    Width="500"
+    Height="470"
+    ResizeMode="NoResize"
+    Background="{StaticResource CanvasBrush}"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource PageTitle}" Text="批量编辑工程属性" />
+        <TextBlock
+            x:Name="CountText"
+            Grid.Row="1"
+            Margin="0,6,0,0"
+            Style="{StaticResource PageSubtitle}" />
+        <StackPanel Grid.Row="2" Margin="0,18,0,0">
+            <CheckBox
+                x:Name="UpdateFavoriteCheckBox"
+                Content="修改收藏状态"
+                IsChecked="False" />
+            <CheckBox
+                x:Name="FavoriteCheckBox"
+                Margin="22,5,0,0"
+                Content="设为收藏"
+                IsChecked="False" />
+            <CheckBox
+                x:Name="UpdateStageCheckBox"
+                Margin="0,12,0,0"
+                Content="修改生命周期阶段"
+                IsChecked="False" />
+            <ComboBox
+                x:Name="StageComboBox"
+                Margin="22,5,0,0"
+                DisplayMemberPath="Label"
+                SelectedValuePath="Value" />
+            <CheckBox
+                x:Name="UpdatePriorityCheckBox"
+                Margin="0,12,0,0"
+                Content="修改优先级"
+                IsChecked="False" />
+            <ComboBox
+                x:Name="PriorityComboBox"
+                Margin="22,5,0,0"
+                DisplayMemberPath="Label"
+                SelectedValuePath="Value" />
+            <TextBlock
+                Margin="0,14,0,0"
+                Style="{StaticResource CaptionText}"
+                Text="标签（逗号分隔）" />
+            <TextBox
+                x:Name="TagsTextBox"
+                Margin="0,5,0,0"
+                Style="{StaticResource FieldTextBox}" />
+            <CheckBox
+                x:Name="ReplaceTagsCheckBox"
+                Margin="0,10,0,0"
+                Content="替换现有标签（不勾选则追加并去重）"
+                IsChecked="False" />
+        </StackPanel>
+        <StackPanel
+            Grid.Row="3"
+            HorizontalAlignment="Right"
+            Orientation="Horizontal">
+            <Button
+                Margin="0,0,8,0"
+                Click="CancelButton_Click"
+                Content="取消"
+                Style="{StaticResource SecondaryButton}" />
+            <Button
+                Click="ConfirmButton_Click"
+                Content="应用到选中工程"
+                Style="{StaticResource PrimaryButton}" />
+        </StackPanel>
+    </Grid>
+</Window>

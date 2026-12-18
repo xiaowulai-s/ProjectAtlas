@@ -23,6 +23,16 @@ public static class DefaultIgnoreRules
         "cache",
         ".pytest_cache",
         ".mypy_cache",
-        "packages"
+        "packages",
+        "site-packages",
+        ".legacy-backup",
+        "samples",
+        "sample",
+        "examples",
+        "example",
+        "demos",
+        "demo",
+        "tests",
+        "test"
     ];
 }

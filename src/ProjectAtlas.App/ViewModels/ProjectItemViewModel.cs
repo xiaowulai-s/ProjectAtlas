@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using ProjectAtlas.Core.Domain;
+using System.Windows.Media;
 
 namespace ProjectAtlas.App.ViewModels;
 
@@ -23,6 +24,14 @@ public sealed class ProjectItemViewModel : ObservableObject
     public string KindLabel => Record.Kind == ProjectKind.Subproject ? "子工程" : "主工程";
 
     public bool IsSubproject => Record.Kind == ProjectKind.Subproject;
+
+    private ImageSource? _iconSource;
+
+    public ImageSource? IconSource
+    {
+        get => _iconSource;
+        set => SetProperty(ref _iconSource, value);
+    }
 
     public string Initials
     {
@@ -81,6 +90,60 @@ public sealed class ProjectItemViewModel : ObservableObject
 
     public string ProgressNote => Record.Profile.ProgressNote;
 
+    public int SuggestedProgress => Record.ProgressSignal?.SuggestedProgress ?? 0;
+
+    public bool HasProgressSignal => Record.ProgressSignal is not null;
+
+    public string SuggestedProgressDisplay => HasProgressSignal
+        ? $"{SuggestedProgress}%"
+        : "—";
+
+    public string ProgressSignalSummary => Record.ProgressSignal is not { } signal
+        ? "尚无自动信号"
+        : $"近 30 天提交 {signal.CommitsLast30Days} · 未提交 {signal.UncommittedChanges} · TODO {signal.TodoCount} · FIXME {signal.FixmeCount}";
+
+    public bool ManualProgressOverride => Record.Profile.ManualProgressOverride;
+
+    public int EffectiveProgress => ManualProgressOverride
+        ? Record.Profile.ProgressPercent
+        : SuggestedProgress;
+
+    public string Category => Record.Profile.Category;
+
+    public bool HasCategory => !string.IsNullOrWhiteSpace(Category);
+
+    public string TagsDisplay => Record.Profile.Tags.Count == 0
+        ? string.Empty
+        : string.Join(" · ", Record.Profile.Tags);
+
+    public bool HasTags => Record.Profile.Tags.Count > 0;
+
+    public bool IsFavorite => Record.Profile.IsFavorite;
+
+    public string FavoriteDisplay => IsFavorite ? "★" : string.Empty;
+
+    public ProjectLifecycleStage LifecycleStage => Record.Profile.LifecycleStage;
+
+    public string StageLabel => ProjectMetadataLabels.StageLabel(LifecycleStage);
+
+    public ProjectPriority Priority => Record.Profile.Priority;
+
+    public string PriorityLabel => ProjectMetadataLabels.PriorityLabel(Priority);
+
+    public string PriorityColor => ProjectMetadataLabels.PriorityColor(Priority);
+
+    public string Owner => Record.Profile.Owner;
+
+    public bool HasOwner => !string.IsNullOrWhiteSpace(Owner);
+
+    public string ProjectUrl => Record.Profile.ProjectUrl;
+
+    public bool HasProjectUrl => !string.IsNullOrWhiteSpace(ProjectUrl);
+
+    public bool CanOpenProjectUrl =>
+        Uri.TryCreate(ProjectUrl, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
     public bool IsAvailable => Record.IsAvailable;
 
     public bool IsExcluded => Record.IsExcluded;
@@ -107,7 +170,10 @@ public sealed class ProjectItemViewModel : ObservableObject
             }
 
             var dirty = git.IsDirty ? " · 有改动" : string.Empty;
-            return $"{git.Branch}{dirty}";
+            var tracking = git.AheadCount > 0 || git.BehindCount > 0
+                ? $" · ↑{git.AheadCount} ↓{git.BehindCount}"
+                : string.Empty;
+            return $"{git.Branch}{dirty}{tracking}";
         }
     }
 
@@ -128,6 +194,44 @@ public sealed class ProjectItemViewModel : ObservableObject
         : git.IsDirty
             ? "有未提交改动"
             : "工作区干净";
+
+    public string GitUpstream => Record.Git is { IsRepository: true } git &&
+                                 !string.IsNullOrWhiteSpace(git.UpstreamBranch)
+        ? git.UpstreamBranch
+        : "未设置上游分支";
+
+    public string GitTracking => Record.Git is { IsRepository: true } git
+        ? $"↑ {git.AheadCount} 领先 · ↓ {git.BehindCount} 落后"
+        : "—";
+
+    public string GitHeadState => Record.Git is { IsRepository: true } git
+        ? git.IsDetachedHead ? "Detached HEAD" : "正常分支"
+        : "—";
+
+    public IReadOnlyList<GitCommitSummary> GitRecentCommits =>
+        Record.Git?.RecentCommits ?? [];
+
+    public bool HasGitRecentCommits => GitRecentCommits.Count > 0;
+
+    public bool CanOpenGitRemote =>
+        Uri.TryCreate(Record.Git?.RemoteUrl, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    public IReadOnlyList<ProjectLink> Links => Record.Links;
+
+    public bool HasLinks => Links.Count > 0;
+
+    public string LinksDisplay => Links.Count == 0
+        ? "尚无关联工程"
+        : string.Join(
+            " · ",
+            Links.Select(link => $"{ProjectMetadataLabels.LinkTypeLabel(link.Type)}:{link.TargetProjectId.ToString("N")[..8]}"));
+
+    public string AiSummaryDisplay => Record.AiSummary is { Summary.Length: > 0 } ai
+        ? ai.Summary
+        : "尚未生成 AI 语义摘要";
+
+    public bool HasAiSummary => Record.AiSummary is { Summary.Length: > 0 };
 
     public GitHubRepositoryCache? GitHub => Record.GitHub;
 

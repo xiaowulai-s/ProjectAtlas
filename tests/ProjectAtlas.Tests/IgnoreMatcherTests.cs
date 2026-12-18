@@ -21,6 +21,9 @@ public sealed class IgnoreMatcherTests
 
         Assert.True(matcher.IsIgnored(@"src\node_modules\package\index.js", false));
         Assert.True(matcher.IsIgnored(@"venv\Lib\site-packages", true));
+        Assert.True(matcher.IsIgnored(@"examples\demo-app", true));
+        Assert.True(matcher.IsIgnored(@"samples\sdk-demo", true));
+        Assert.True(matcher.IsIgnored(@"tests\unit", true));
         Assert.False(matcher.IsIgnored(@"src\main.py", false));
     }
 

@@ -31,11 +31,44 @@ public interface IProjectRepository
         RootScanResult scanResult,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<string, string>> GetProjectScanSignaturesAsync(
+        Guid rootId,
+        CancellationToken cancellationToken = default);
+
     Task SaveProfileAsync(ProjectProfile profile, CancellationToken cancellationToken = default);
+
+    Task SaveProgressSignalAsync(
+        ProjectProgressSignal signal,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ProjectLink>> GetProjectLinksAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    Task AddProjectLinkAsync(
+        ProjectLink link,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveProjectLinkAsync(
+        Guid linkId,
+        CancellationToken cancellationToken = default);
+
+    Task SaveAiSummaryAsync(
+        ProjectAiSummary summary,
+        CancellationToken cancellationToken = default);
 
     Task SetProjectExcludedAsync(
         Guid projectId,
         bool isExcluded,
+        CancellationToken cancellationToken = default);
+
+    Task SetProjectsExcludedAsync(
+        IReadOnlyCollection<Guid> projectIds,
+        bool isExcluded,
+        CancellationToken cancellationToken = default);
+
+    Task UpdateProjectMetadataBatchAsync(
+        ProjectBatchUpdate update,
         CancellationToken cancellationToken = default);
 
     Task RelocateProjectTreeAsync(

@@ -7,6 +7,7 @@
     xmlns:controls="clr-namespace:ProjectAtlas.App.Controls"
     xmlns:vm="clr-namespace:ProjectAtlas.App.ViewModels"
     Title="Project Atlas"
+    Icon="pack://application:,,,/ProjectAtlas;component/Assets/projectatlas.ico"
     Width="1520"
     Height="940"
     MinWidth="1180"
@@ -33,7 +34,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="#F0F2F8" />
+                                <Setter TargetName="Root" Property="Background" Value="{StaticResource HoverSurfaceBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="{StaticResource AccentSoftBrush}" />
@@ -101,7 +102,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
-                                <Setter TargetName="Root" Property="Background" Value="#FDFDFF" />
+                                <Setter TargetName="Root" Property="Background" Value="{StaticResource HoverCardBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="{StaticResource AccentSoftBrush}" />
@@ -223,19 +224,11 @@
                         <ColumnDefinition Width="42" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border
+                    <Image
                         Width="38"
                         Height="38"
-                        Background="{StaticResource AccentBrush}"
-                        CornerRadius="12">
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            FontSize="13"
-                            FontWeight="Bold"
-                            Foreground="White"
-                            Text="PA" />
-                    </Border>
+                        Source="pack://application:,,,/ProjectAtlas;component/Assets/projectatlas-app-icon-32.png"
+                        Stretch="Uniform" />
                     <StackPanel Grid.Column="1" Margin="10,1,0,0">
                         <TextBlock
                             FontSize="14"
@@ -271,6 +264,8 @@
                 <Grid Grid.Row="3">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -314,6 +309,14 @@
                                             Text="{Binding Name}"
                                             TextTrimming="CharacterEllipsis" />
                                         <TextBlock
+                                            Margin="0,2,0,0"
+                                            FontSize="10"
+                                            Foreground="{StaticResource TextMutedBrush}"
+                                            Text="{Binding PathDisplay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip="{Binding PathDisplay}"
+                                            Visibility="{Binding HasPath, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock
                                             FontSize="10"
                                             Foreground="{StaticResource TextMutedBrush}"
                                             Text="{Binding CountDisplay}" />
@@ -350,6 +353,20 @@
                         HorizontalAlignment="Stretch"
                         Command="{Binding OpenIgnoreRulesCommand}"
                         Content="忽略规则"
+                        Style="{StaticResource SidebarSubtleButton}" />
+                    <Button
+                        Grid.Row="5"
+                        Margin="8,2,8,2"
+                        HorizontalAlignment="Stretch"
+                        Command="{Binding OpenSettingsCommand}"
+                        Content="数据与备份"
+                        Style="{StaticResource SidebarSubtleButton}" />
+                    <Button
+                        Grid.Row="6"
+                        Margin="8,2,8,2"
+                        HorizontalAlignment="Stretch"
+                        Command="{Binding ShowAlertsCommand}"
+                        Content="{Binding AlertCount, StringFormat=变更提醒（{0}）}"
                         Style="{StaticResource SidebarSubtleButton}" />
                 </Grid>
 
@@ -432,6 +449,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="270" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource PageTitle}" Text="工程工作台" />
@@ -463,7 +481,12 @@
                         <RadioButton
                             Content="工程树"
                             GroupName="ViewMode"
-                            IsChecked="{Binding IsOverviewView, Converter={StaticResource InverseBoolean}, Mode=TwoWay}"
+                            IsChecked="{Binding IsTreeView, Mode=TwoWay}"
+                            Style="{StaticResource SegmentRadio}" />
+                        <RadioButton
+                            Content="仪表盘"
+                            GroupName="ViewMode"
+                            IsChecked="{Binding IsDashboardView, Mode=TwoWay}"
                             Style="{StaticResource SegmentRadio}" />
                     </StackPanel>
                 </Border>
@@ -484,7 +507,7 @@
                         Margin="32,0,0,0"
                         VerticalAlignment="Center"
                         FontSize="12"
-                        Foreground="#A2ABBA"
+                        Foreground="{StaticResource PlaceholderTextBrush}"
                         IsHitTestVisible="False"
                         Text="搜索工程、技术栈或说明..."
                         Visibility="{Binding IsSearchEmpty, Converter={StaticResource BoolToVisibility}}" />
@@ -501,6 +524,13 @@
                         <TextBlock Margin="7,0,0,0" Text="刷新" />
                     </StackPanel>
                 </Button>
+                <Button
+                    Grid.Column="4"
+                    Margin="10,0,0,0"
+                    VerticalAlignment="Center"
+                    Command="{Binding ExportProjectsCommand}"
+                    Content="导出清单"
+                    Style="{StaticResource SecondaryButton}" />
             </Grid>
 
             <ProgressBar
@@ -514,6 +544,8 @@
             <Grid Grid.Row="2" Margin="30,0,30,24">
                 <Grid Visibility="{Binding IsOverviewView, Converter={StaticResource BoolToVisibility}}">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="16" />
                         <RowDefinition Height="*" />
@@ -529,34 +561,208 @@
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Padding="16,14" Style="{StaticResource Card}">
+                        <Button
+                            Grid.Column="0"
+                            Padding="16,14"
+                            HorizontalContentAlignment="Stretch"
+                            Command="{Binding SelectAllMetricFilterCommand}"
+                            Style="{StaticResource MetricButton}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource MetricValue}" Text="{Binding TotalProjectCount}" />
                                 <TextBlock Style="{StaticResource MetricLabel}" Text="全部工程" />
                             </StackPanel>
-                        </Border>
-                        <Border Grid.Column="2" Padding="16,14" Style="{StaticResource Card}">
+                        </Button>
+                        <Button
+                            Grid.Column="2"
+                            Padding="16,14"
+                            HorizontalContentAlignment="Stretch"
+                            Command="{Binding SelectOnlineMetricFilterCommand}"
+                            Style="{StaticResource MetricButton}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource MetricValue}" Text="{Binding OnlineProjectCount}" />
                                 <TextBlock Style="{StaticResource MetricLabel}" Text="在线工程" />
                             </StackPanel>
-                        </Border>
-                        <Border Grid.Column="4" Padding="16,14" Style="{StaticResource Card}">
+                        </Button>
+                        <Button
+                            Grid.Column="4"
+                            Padding="16,14"
+                            HorizontalContentAlignment="Stretch"
+                            Command="{Binding SelectMissingMetricFilterCommand}"
+                            Style="{StaticResource MetricButton}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource MetricValue}" Text="{Binding MissingProjectCount}" />
                                 <TextBlock Style="{StaticResource MetricLabel}" Text="路径缺失" />
                             </StackPanel>
-                        </Border>
-                        <Border Grid.Column="6" Padding="16,14" Style="{StaticResource Card}">
+                        </Button>
+                        <Button
+                            Grid.Column="6"
+                            Padding="16,14"
+                            HorizontalContentAlignment="Stretch"
+                            Command="{Binding SelectPendingMetricFilterCommand}"
+                            Style="{StaticResource MetricButton}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource MetricValue}" Text="{Binding PendingUpdateCount}" />
                                 <TextBlock Style="{StaticResource MetricLabel}" Text="待确认摘要" />
                             </StackPanel>
-                        </Border>
+                        </Button>
                     </Grid>
 
                     <Border
+                        Grid.Row="1"
+                        Margin="0,14,0,0"
+                        Padding="12,9"
+                        Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="11">
+                        <WrapPanel>
+                            <CheckBox
+                                Margin="0,0,16,0"
+                                VerticalAlignment="Center"
+                                Content="仅收藏"
+                                IsChecked="{Binding ShowFavoritesOnly, Mode=TwoWay}" />
+                            <ComboBox
+                                Width="132"
+                                Margin="0,0,12,0"
+                                DisplayMemberPath="Label"
+                                ItemsSource="{Binding StageFilterOptions}"
+                                SelectedItem="{Binding SelectedStageFilter, Mode=TwoWay}" />
+                            <ComboBox
+                                Width="132"
+                                DisplayMemberPath="Label"
+                                ItemsSource="{Binding PriorityFilterOptions}"
+                                SelectedItem="{Binding SelectedPriorityFilter, Mode=TwoWay}" />
+                            <ComboBox
+                                Width="132"
+                                Margin="12,0,0,0"
+                                DisplayMemberPath="Label"
+                                ItemsSource="{Binding GitFilterOptions}"
+                                SelectedItem="{Binding SelectedGitFilter, Mode=TwoWay}" />
+                            <ComboBox
+                                Width="132"
+                                Margin="12,0,0,0"
+                                ItemsSource="{Binding CategoryFilterOptions}"
+                                SelectedItem="{Binding SelectedCategoryFilter, Mode=TwoWay}" />
+                            <ComboBox
+                                Width="132"
+                                Margin="12,0,0,0"
+                                ItemsSource="{Binding TagFilterOptions}"
+                                SelectedItem="{Binding SelectedTagFilter, Mode=TwoWay}" />
+                            <Border
+                                Margin="12,0,0,0"
+                                Padding="9,5"
+                                Background="{StaticResource AccentSoftBrush}"
+                                CornerRadius="7"
+                                Visibility="{Binding HasMetricFilter, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontSize="11"
+                                        Foreground="{StaticResource AccentBrush}"
+                                        Text="{Binding ActiveMetricFilterLabel, StringFormat=筛选：{0}}" />
+                                    <Button
+                                        Margin="7,0,0,0"
+                                        Padding="4,0"
+                                        Command="{Binding ClearMetricFilterCommand}"
+                                        Content="×"
+                                        Foreground="{StaticResource AccentBrush}"
+                                        Style="{StaticResource SidebarSubtleButton}" />
+                                </StackPanel>
+                            </Border>
+                            <Button
+                                Margin="12,0,0,0"
+                                Command="{Binding ClearMissingProjectsCommand}"
+                                Content="清理缺失记录"
+                                Visibility="{Binding IsMissingMetricFilter, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource SecondaryButton}" />
+                        </WrapPanel>
+                    </Border>
+
+                    <Border
                         Grid.Row="2"
+                        Margin="0,10,0,0"
+                        Padding="12,8"
+                        Background="{StaticResource WarningSoftBrush}"
+                        CornerRadius="10"
+                        Visibility="{Binding HasAlerts, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource WarningBrush}"
+                                Text="{Binding AlertCount, StringFormat=变更提醒：{0} 项}" />
+                            <ItemsControl Margin="0,5,0,0" ItemsSource="{Binding Alerts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button
+                                            Margin="0,1"
+                                            Padding="0"
+                                            HorizontalContentAlignment="Left"
+                                            Command="{Binding DataContext.OpenAlertCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource SidebarSubtleButton}">
+                                            <TextBlock FontSize="11" Text="{Binding Message}" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        Grid.Row="3"
+                        Margin="0,10,0,0"
+                        Padding="12,8"
+                        Background="{StaticResource AccentSoftBrush}"
+                        CornerRadius="10"
+                        Visibility="{Binding HasAnySelection, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource AccentBrush}"
+                                Text="{Binding SelectionSummary}" />
+                            <WrapPanel
+                                Grid.Column="1"
+                                Margin="16,0,0,0"
+                                VerticalAlignment="Center">
+                                <Button
+                                    Margin="0,0,6,0"
+                                    Command="{Binding ExcludeSelectedCommand}"
+                                    Content="排除"
+                                    Style="{StaticResource SecondaryButton}" />
+                                <Button
+                                    Margin="0,0,6,0"
+                                    Command="{Binding RestoreSelectedCommand}"
+                                    Content="恢复"
+                                    Style="{StaticResource SecondaryButton}" />
+                                <Button
+                                    Margin="0,0,6,0"
+                                    Command="{Binding EditSelectedMetadataCommand}"
+                                    Content="批量属性"
+                                    Style="{StaticResource SecondaryButton}" />
+                                <Button
+                                    Command="{Binding RefreshSelectedCommand}"
+                                    Content="刷新"
+                                    Style="{StaticResource SecondaryButton}" />
+                            </WrapPanel>
+                            <Button
+                                Grid.Column="2"
+                                Margin="10,0,0,0"
+                                Command="{Binding ClearProjectSelectionCommand}"
+                                Content="清除选择"
+                                Style="{StaticResource SidebarSubtleButton}" />
+                        </Grid>
+                    </Border>
+
+                    <Border
+                        Grid.Row="5"
                         Padding="0"
                         Background="Transparent"
                         BorderThickness="0">
@@ -568,6 +774,8 @@
                                 ItemContainerStyle="{StaticResource ProjectCardItem}"
                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                 SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
+                                SelectionChanged="ProjectList_SelectionChanged"
+                                SelectionMode="Extended"
                                 VirtualizingPanel.IsVirtualizing="True"
                                 VirtualizingPanel.VirtualizationMode="Recycling"
                                 ScrollViewer.CanContentScroll="True">
@@ -585,13 +793,11 @@
                                                 VerticalAlignment="Top"
                                                 Background="{StaticResource AccentSoftBrush}"
                                                 CornerRadius="10">
-                                                <TextBlock
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="11"
-                                                    FontWeight="SemiBold"
-                                                    Foreground="{StaticResource AccentBrush}"
-                                                    Text="{Binding Initials}" />
+                                                <Image
+                                                    Width="24"
+                                                    Height="24"
+                                                    Source="{Binding IconSource}"
+                                                    Stretch="Uniform" />
                                             </Border>
 
                                             <StackPanel Grid.Column="1">
@@ -633,12 +839,40 @@
                                                             </TextBlock.Style>
                                                         </TextBlock>
                                                     </Border>
+                                                    <TextBlock
+                                                        Margin="7,0,0,0"
+                                                        FontSize="13"
+                                                        Foreground="{StaticResource FavoriteBrush}"
+                                                        Text="{Binding FavoriteDisplay}"
+                                                        ToolTip="收藏" />
                                                 </StackPanel>
                                                 <TextBlock
                                                     Margin="0,2,0,0"
                                                     Style="{StaticResource CaptionText}"
                                                     Text="{Binding Breadcrumb}"
                                                     TextTrimming="CharacterEllipsis" />
+
+                                                <WrapPanel
+                                                    Margin="0,7,0,0"
+                                                    Visibility="{Binding HasCategory, Converter={StaticResource BoolToVisibility}}">
+                                                    <Border
+                                                        Margin="0,0,6,4"
+                                                        Padding="7,3"
+                                                        Background="{StaticResource AccentSoftBrush}"
+                                                        CornerRadius="7">
+                                                        <TextBlock
+                                                            FontSize="10"
+                                                            Foreground="{StaticResource AccentBrush}"
+                                                            Text="{Binding Category}" />
+                                                    </Border>
+                                                </WrapPanel>
+                                                <TextBlock
+                                                    Margin="0,4,0,0"
+                                                    FontSize="10"
+                                                    Foreground="{StaticResource TextMutedBrush}"
+                                                    Text="{Binding TagsDisplay}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    Visibility="{Binding HasTags, Converter={StaticResource BoolToVisibility}}" />
 
                                                 <WrapPanel Margin="0,9,0,0">
                                                     <Border
@@ -763,6 +997,28 @@
                                                     Text="{Binding GitDisplay}"
                                                     TextTrimming="CharacterEllipsis"
                                                     ToolTip="{Binding GitDisplay}" />
+                                                <StackPanel
+                                                    Margin="0,6,0,0"
+                                                    HorizontalAlignment="Right"
+                                                    Orientation="Horizontal">
+                                                    <Border
+                                                        Padding="6,2"
+                                                        Background="{StaticResource SurfaceAltBrush}"
+                                                        BorderBrush="{StaticResource BorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6">
+                                                        <TextBlock
+                                                            FontSize="9"
+                                                            Foreground="{StaticResource TextSecondaryBrush}"
+                                                            Text="{Binding StageLabel}" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Margin="6,0,0,0"
+                                                        FontSize="10"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{Binding PriorityColor}"
+                                                        Text="{Binding PriorityLabel}" />
+                                                </StackPanel>
                                                 <TextBlock
                                                     Margin="0,3,0,0"
                                                     HorizontalAlignment="Right"
@@ -821,7 +1077,219 @@
                     </Border>
                 </Grid>
 
-                <Grid Visibility="{Binding IsOverviewView, Converter={StaticResource InverseBoolToVisibility}}">
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Visibility="{Binding IsDashboardView, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Margin="0,4,0,18">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Padding="16,14" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource MetricValue}" Text="{Binding Dashboard.TotalProjects}" />
+                                    <TextBlock Style="{StaticResource MetricLabel}" Text="工程总数" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Padding="16,14" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource MetricValue}" Text="{Binding Dashboard.OnlineProjects}" />
+                                    <TextBlock Style="{StaticResource MetricLabel}" Text="在线工程" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="4" Padding="16,14" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource MetricValue}" Text="{Binding Dashboard.GitRepositoryProjects}" />
+                                    <TextBlock Style="{StaticResource MetricLabel}" Text="Git 仓库" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="6" Padding="16,14" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource MetricValue}" Text="{Binding DashboardAverageProgressDisplay}" />
+                                    <TextBlock Style="{StaticResource MetricLabel}" Text="平均进度" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Padding="18" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SectionLabel}" Text="生命周期阶段" />
+                                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding DashboardStages}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button
+                                                    Margin="0,0,0,6"
+                                                    Padding="0"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Command="{Binding DataContext.DashboardSelectStageCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding FilterValue}"
+                                                    Style="{StaticResource SidebarSubtleButton}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock FontSize="12" Text="{Binding Label}" />
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            FontSize="12"
+                                                            FontWeight="SemiBold"
+                                                            Text="{Binding Count}" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Padding="18" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SectionLabel}" Text="优先级分布" />
+                                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding DashboardPriorities}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button
+                                                    Margin="0,0,0,6"
+                                                    Padding="0"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Command="{Binding DataContext.DashboardSelectPriorityCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding FilterValue}"
+                                                    Style="{StaticResource SidebarSubtleButton}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock FontSize="12" Text="{Binding Label}" />
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            FontSize="12"
+                                                            FontWeight="SemiBold"
+                                                            Text="{Binding Count}" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Padding="18" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SectionLabel}" Text="技术栈分布" />
+                                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding DashboardTechStacks}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button
+                                                    Margin="0,0,0,5"
+                                                    Padding="0"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Command="{Binding DataContext.DashboardSearchCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding FilterValue}"
+                                                    Style="{StaticResource SidebarSubtleButton}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock FontSize="12" Text="{Binding Label}" />
+                                                        <TextBlock Grid.Column="1" FontSize="12" Text="{Binding Count}" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Padding="18" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SectionLabel}" Text="GitHub 语言分布" />
+                                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding DashboardLanguages}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button
+                                                    Margin="0,0,0,5"
+                                                    Padding="0"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Command="{Binding DataContext.DashboardSearchCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding FilterValue}"
+                                                    Style="{StaticResource SidebarSubtleButton}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock FontSize="12" Text="{Binding Label}" />
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            FontSize="12"
+                                                            Text="{Binding Percentage, StringFormat={}{0:0.#}%}" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Margin="0,14,0,0" Padding="18" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionLabel}" Text="根目录分布" />
+                                <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding DashboardRoots}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,7">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock FontSize="12" Text="{Binding Label}" />
+                                                    <TextBlock FontSize="10" Foreground="{StaticResource TextMutedBrush}" Text="{Binding Detail}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" FontSize="12" Text="{Binding Count}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,14,0,0" Padding="18" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionLabel}" Text="缺失路径" />
+                                <Button
+                                    Margin="0,8,0,0"
+                                    HorizontalAlignment="Left"
+                                    Command="{Binding DashboardShowMissingCommand}"
+                                    Content="{Binding Dashboard.MissingProjects, StringFormat=查看 {0} 个路径缺失工程}"
+                                    Style="{StaticResource SecondaryButton}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Grid Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}">
                     <Border Style="{StaticResource Card}">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -957,7 +1425,6 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <ComboBox
-                                    Height="34"
                                     VerticalContentAlignment="Center"
                                     DisplayMemberPath="Name"
                                     ItemsSource="{Binding Editors}"
@@ -1057,7 +1524,137 @@
                                     <TextBlock
                                         Margin="0,20,0,0"
                                         Style="{StaticResource SectionLabel}"
+                                        Text="工程属性" />
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource CaptionText}" Text="分类" />
+                                            <TextBox
+                                                Margin="0,5,0,0"
+                                                Style="{StaticResource FieldTextBox}"
+                                                Text="{Binding EditCategory, UpdateSourceTrigger=PropertyChanged}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Style="{StaticResource CaptionText}" Text="负责人" />
+                                            <TextBox
+                                                Margin="0,5,0,0"
+                                                Style="{StaticResource FieldTextBox}"
+                                                Text="{Binding EditOwner, UpdateSourceTrigger=PropertyChanged}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock
+                                        Margin="0,12,0,0"
+                                        Style="{StaticResource CaptionText}"
+                                        Text="标签（逗号分隔）" />
+                                    <TextBox
+                                        Margin="0,5,0,0"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding EditTags, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource CaptionText}" Text="生命周期阶段" />
+                                            <ComboBox
+                                                Margin="0,5,0,0"
+                                                DisplayMemberPath="Label"
+                                                ItemsSource="{Binding LifecycleStageOptions}"
+                                                SelectedItem="{Binding EditLifecycleStage, Mode=TwoWay}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Style="{StaticResource CaptionText}" Text="优先级" />
+                                            <ComboBox
+                                                Margin="0,5,0,0"
+                                                DisplayMemberPath="Label"
+                                                ItemsSource="{Binding PriorityOptions}"
+                                                SelectedItem="{Binding EditPriority, Mode=TwoWay}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <CheckBox
+                                        Margin="0,12,0,0"
+                                        Content="收藏此工程"
+                                        IsChecked="{Binding EditIsFavorite, Mode=TwoWay}" />
+                                    <TextBlock
+                                        Margin="0,12,0,0"
+                                        Style="{StaticResource CaptionText}"
+                                        Text="项目链接" />
+                                    <TextBox
+                                        Margin="0,5,0,0"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding EditProjectUrl, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button
+                                        Margin="0,8,0,0"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding OpenProjectUrlCommand}"
+                                        Content="打开项目链接"
+                                        IsEnabled="{Binding SelectedProject.CanOpenProjectUrl}"
+                                        Style="{StaticResource SecondaryButton}" />
+
+                                    <TextBlock
+                                        Margin="0,20,0,0"
+                                        Style="{StaticResource SectionLabel}"
                                         Text="工程描述" />
+                                    <TextBlock
+                                        Margin="0,16,0,0"
+                                        Style="{StaticResource SectionLabel}"
+                                        Text="关联工程" />
+                                    <TextBlock
+                                        Margin="0,6,0,0"
+                                        Style="{StaticResource CaptionText}"
+                                        Text="{Binding SelectedProject.LinksDisplay}"
+                                        TextWrapping="Wrap" />
+                                    <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                                        <Button
+                                            Command="{Binding AddProjectLinkCommand}"
+                                            Content="添加关联"
+                                            Style="{StaticResource SecondaryButton}" />
+                                        <Button
+                                            Margin="8,0,0,0"
+                                            Command="{Binding RemoveProjectLinkCommand}"
+                                            Content="移除关联"
+                                            Style="{StaticResource SecondaryButton}" />
+                                    </StackPanel>
+                                    <ItemsControl
+                                        Margin="0,6,0,0"
+                                        ItemsSource="{Binding SelectedProject.Links}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button
+                                                    Margin="0,2,0,0"
+                                                    Padding="0"
+                                                    HorizontalContentAlignment="Left"
+                                                    Command="{Binding DataContext.RemoveProjectLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource SidebarSubtleButton}">
+                                                    <TextBlock
+                                                        FontSize="11"
+                                                        Text="{Binding Note}" />
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock
+                                        Margin="0,16,0,0"
+                                        Style="{StaticResource SectionLabel}"
+                                        Text="AI 语义摘要" />
+                                    <TextBlock
+                                        Margin="0,6,0,0"
+                                        Style="{StaticResource CaptionText}"
+                                        Text="{Binding SelectedProject.AiSummaryDisplay}"
+                                        TextWrapping="Wrap" />
+                                    <Button
+                                        Margin="0,8,0,0"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding GenerateAiSummaryCommand}"
+                                        Content="生成离线摘要"
+                                        Style="{StaticResource SecondaryButton}" />
                                     <TextBox
                                         Margin="0,8,0,0"
                                         MinHeight="86"
@@ -1093,6 +1690,46 @@
                                         SmallChange="1"
                                         TickFrequency="5"
                                         Value="{Binding EditProgress, Mode=TwoWay}" />
+                                    <CheckBox
+                                        Margin="0,8,0,0"
+                                        Content="手动进度优先"
+                                        IsChecked="{Binding EditManualProgressOverride, Mode=TwoWay}" />
+                                    <Border
+                                        Margin="0,9,0,0"
+                                        Padding="10,8"
+                                        Background="{StaticResource SurfaceAltBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock
+                                                    Style="{StaticResource CaptionText}"
+                                                    Text="自动建议进度" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    FontSize="12"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{StaticResource AccentBrush}"
+                                                    Text="{Binding SelectedSuggestedProgressDisplay}" />
+                                            </Grid>
+                                            <TextBlock
+                                                Margin="0,5,0,0"
+                                                Style="{StaticResource CaptionText}"
+                                                Text="{Binding SelectedProgressSignalSummary}"
+                                                TextWrapping="Wrap" />
+                                            <Button
+                                                Margin="0,8,0,0"
+                                                HorizontalAlignment="Left"
+                                                Command="{Binding ApplySuggestedProgressCommand}"
+                                                Content="采用建议"
+                                                Style="{StaticResource SecondaryButton}" />
+                                        </StackPanel>
+                                    </Border>
                                     <TextBox
                                         Margin="0,10,0,0"
                                         MinHeight="56"
@@ -1152,6 +1789,19 @@
                                         FontSize="13"
                                         Text="{Binding SelectedProject.GitBranch}" />
                                     <TextBlock
+                                        Margin="0,4,0,0"
+                                        Style="{StaticResource CaptionText}"
+                                        Text="{Binding SelectedProject.GitHeadState}" />
+                                    <TextBlock
+                                        Margin="0,10,0,0"
+                                        FontSize="12"
+                                        Foreground="{StaticResource AccentBrush}"
+                                        Text="{Binding SelectedProject.GitTracking}" />
+                                    <TextBlock
+                                        Margin="0,4,0,0"
+                                        Style="{StaticResource CaptionText}"
+                                        Text="{Binding SelectedProject.GitUpstream, StringFormat=上游：{0}}" />
+                                    <TextBlock
                                         Margin="0,17,0,0"
                                         Style="{StaticResource SectionLabel}"
                                         Text="工作区状态" />
@@ -1168,6 +1818,38 @@
                                         FontSize="12"
                                         Text="{Binding SelectedProject.GitCommit}"
                                         TextWrapping="Wrap" />
+                                    <ItemsControl
+                                        Margin="0,10,0,0"
+                                        ItemsSource="{Binding SelectedProject.GitRecentCommits}"
+                                        Visibility="{Binding SelectedProject.HasGitRecentCommits, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border
+                                                    Margin="0,0,0,6"
+                                                    Padding="10,8"
+                                                    Background="{StaticResource SurfaceAltBrush}"
+                                                    BorderBrush="{StaticResource BorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8">
+                                                    <StackPanel>
+                                                        <TextBlock
+                                                            FontSize="11"
+                                                            Foreground="{StaticResource TextPrimaryBrush}"
+                                                            Text="{Binding Message}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock
+                                                            Margin="0,4,0,0"
+                                                            Style="{StaticResource CaptionText}"
+                                                            Text="{Binding ShortSha}" />
+                                                        <TextBlock
+                                                            Margin="0,2,0,0"
+                                                            Style="{StaticResource CaptionText}"
+                                                            Text="{Binding Author}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <TextBlock
                                         Margin="0,17,0,0"
                                         Style="{StaticResource SectionLabel}"
@@ -1178,6 +1860,13 @@
                                         Foreground="{StaticResource TextMutedBrush}"
                                         Text="{Binding SelectedProject.GitRemote}"
                                         TextWrapping="Wrap" />
+                                    <Button
+                                        Margin="0,9,0,0"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding OpenGitRemoteCommand}"
+                                        Content="打开远程仓库"
+                                        IsEnabled="{Binding SelectedProject.CanOpenGitRemote}"
+                                        Style="{StaticResource SecondaryButton}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
@@ -1384,7 +2073,7 @@
                                 VerticalAlignment="Center"
                                 FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                 FontSize="23"
-                                Foreground="#9AA5B8"
+                                Foreground="{StaticResource EmptyIconBrush}"
                                 Text="&#xE7C3;" />
                         </Border>
                         <TextBlock

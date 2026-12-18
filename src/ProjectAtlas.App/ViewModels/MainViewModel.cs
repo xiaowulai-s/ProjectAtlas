@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ProjectAtlas.App.Services;
@@ -17,10 +18,16 @@ public partial class MainViewModel : ObservableObject
     private readonly IProjectFileOperationCoordinator _fileCoordinator;
     private readonly IOperationHistoryDialogService _historyDialogService;
     private readonly IIgnoreRulesDialogService _ignoreRulesDialogService;
+    private readonly ISettingsDialogService _settingsDialogService;
+    private readonly IBatchMetadataDialogService _batchMetadataDialogService;
     private readonly IGitHubService _gitHubService;
     private readonly ISecretStore _secretStore;
     private readonly IUserDialogService _dialogs;
     private readonly IShellService _shell;
+    private readonly IDatabaseBackupService _backupService;
+    private readonly IProjectIconService _projectIconService;
+    private readonly IProjectExportService _projectExportService;
+    private readonly IExportDialogService _exportDialogService;
     private readonly Dictionary<Guid, ProjectItemViewModel> _projectItems = [];
     private List<ProjectRoot> _roots = [];
     private List<IgnoreRule> _ignoreRules = [];
@@ -34,10 +41,16 @@ public partial class MainViewModel : ObservableObject
         IProjectFileOperationCoordinator fileCoordinator,
         IOperationHistoryDialogService historyDialogService,
         IIgnoreRulesDialogService ignoreRulesDialogService,
+        ISettingsDialogService settingsDialogService,
+        IBatchMetadataDialogService batchMetadataDialogService,
         IGitHubService gitHubService,
         ISecretStore secretStore,
         IUserDialogService dialogs,
-        IShellService shell)
+        IShellService shell,
+        IDatabaseBackupService backupService,
+        IProjectIconService projectIconService,
+        IProjectExportService projectExportService,
+        IExportDialogService exportDialogService)
     {
         _repository = repository;
         _scanner = scanner;
@@ -45,13 +58,21 @@ public partial class MainViewModel : ObservableObject
         _fileCoordinator = fileCoordinator;
         _historyDialogService = historyDialogService;
         _ignoreRulesDialogService = ignoreRulesDialogService;
+        _settingsDialogService = settingsDialogService;
+        _batchMetadataDialogService = batchMetadataDialogService;
         _gitHubService = gitHubService;
         _secretStore = secretStore;
         _dialogs = dialogs;
         _shell = shell;
+        _backupService = backupService;
+        _projectIconService = projectIconService;
+        _projectExportService = projectExportService;
+        _exportDialogService = exportDialogService;
     }
 
     public ObservableCollection<ProjectItemViewModel> Projects { get; } = [];
+
+    public ObservableCollection<ProjectItemViewModel> SelectedProjects { get; } = [];
 
     public ObservableCollection<ProjectTreeNodeViewModel> ProjectTreeRoots { get; } = [];
 
@@ -62,12 +83,103 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<DetectedEditor> Editors { get; } = [];
 
     [ObservableProperty]
+    private ProjectDashboardSnapshot _dashboard = new();
+
+    [ObservableProperty]
+    private IReadOnlyList<ProjectAlert> _alerts = [];
+
+    public int AlertCount => Alerts.Count;
+
+    public bool HasAlerts => Alerts.Count > 0;
+
+    public IReadOnlyList<DashboardItem> DashboardStages => Dashboard.StageDistribution;
+
+    public IReadOnlyList<DashboardItem> DashboardPriorities => Dashboard.PriorityDistribution;
+
+    public IReadOnlyList<DashboardItem> DashboardCategories => Dashboard.CategoryDistribution;
+
+    public IReadOnlyList<DashboardItem> DashboardTechStacks => Dashboard.TechStackDistribution;
+
+    public IReadOnlyList<DashboardItem> DashboardLanguages => Dashboard.GitHubLanguageDistribution;
+
+    public IReadOnlyList<DashboardItem> DashboardRoots => Dashboard.RootDistribution;
+
+    public IReadOnlyList<ProjectRecord> DashboardMissingItems => Dashboard.MissingItems;
+
+    public string DashboardAverageProgressDisplay => $"{Dashboard.AverageProgress:0.#}%";
+
+    partial void OnDashboardChanged(ProjectDashboardSnapshot value)
+    {
+        OnPropertyChanged(nameof(DashboardStages));
+        OnPropertyChanged(nameof(DashboardPriorities));
+        OnPropertyChanged(nameof(DashboardCategories));
+        OnPropertyChanged(nameof(DashboardTechStacks));
+        OnPropertyChanged(nameof(DashboardLanguages));
+        OnPropertyChanged(nameof(DashboardRoots));
+        OnPropertyChanged(nameof(DashboardMissingItems));
+        OnPropertyChanged(nameof(DashboardAverageProgressDisplay));
+    }
+
+    public IReadOnlyList<ProjectOptionItem> LifecycleStageOptions =>
+        ProjectMetadataLabels.LifecycleStages;
+
+    public IReadOnlyList<ProjectOptionItem> PriorityOptions =>
+        ProjectMetadataLabels.Priorities;
+
+    public IReadOnlyList<ProjectOptionItem> StageFilterOptions =>
+        ProjectMetadataLabels.StageFilters;
+
+    public IReadOnlyList<ProjectOptionItem> PriorityFilterOptions =>
+        ProjectMetadataLabels.PriorityFilters;
+
+    public IReadOnlyList<ProjectOptionItem> GitFilterOptions =>
+        ProjectMetadataLabels.GitFilters;
+
+    [ObservableProperty]
     private string _searchText = string.Empty;
 
     public bool IsSearchEmpty => string.IsNullOrWhiteSpace(SearchText);
 
     [ObservableProperty]
     private bool _isOverviewView = true;
+
+    [ObservableProperty]
+    private bool _isDashboardView;
+
+    public bool IsTreeView
+    {
+        get => !IsOverviewView && !IsDashboardView;
+        set
+        {
+            if (value)
+            {
+                IsDashboardView = false;
+                IsOverviewView = false;
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    partial void OnIsOverviewViewChanged(bool value)
+    {
+        if (value)
+        {
+            IsDashboardView = false;
+        }
+
+        OnPropertyChanged(nameof(IsTreeView));
+    }
+
+    partial void OnIsDashboardViewChanged(bool value)
+    {
+        if (value)
+        {
+            IsOverviewView = false;
+        }
+
+        OnPropertyChanged(nameof(IsTreeView));
+    }
 
     [ObservableProperty]
     private bool _isBusy;
@@ -91,6 +203,16 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _hasSelection;
+
+    public int SelectedProjectCount => SelectedProjects.Count;
+
+    public bool HasMultipleSelection => SelectedProjects.Count > 1;
+
+    public bool HasAnySelection => SelectedProjects.Count > 0;
+
+    public string SelectionSummary => SelectedProjects.Count == 0
+        ? "选择工程后可执行批量操作"
+        : $"已选择 {SelectedProjects.Count} 个工程";
 
     [ObservableProperty]
     private int _totalProjectCount;
@@ -121,6 +243,93 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private string _editProgressNote = string.Empty;
+
+    [ObservableProperty]
+    private bool _editManualProgressOverride = true;
+
+    [ObservableProperty]
+    private string _selectedSuggestedProgressDisplay = "—";
+
+    [ObservableProperty]
+    private string _selectedProgressSignalSummary = "尚无自动信号";
+
+    [ObservableProperty]
+    private string _editCategory = string.Empty;
+
+    [ObservableProperty]
+    private string _editTags = string.Empty;
+
+    [ObservableProperty]
+    private bool _editIsFavorite;
+
+    [ObservableProperty]
+    private ProjectOptionItem _editLifecycleStage = ProjectMetadataLabels.LifecycleStages[0];
+
+    [ObservableProperty]
+    private ProjectOptionItem _editPriority = ProjectMetadataLabels.Priorities[1];
+
+    [ObservableProperty]
+    private string _editOwner = string.Empty;
+
+    [ObservableProperty]
+    private string _editProjectUrl = string.Empty;
+
+    [ObservableProperty]
+    private bool _showFavoritesOnly;
+
+    [ObservableProperty]
+    private string _activeMetricFilter = "all";
+
+    public bool IsAllMetricFilter => ActiveMetricFilter == "all";
+
+    public bool IsOnlineMetricFilter => ActiveMetricFilter == "online";
+
+    public bool IsMissingMetricFilter => ActiveMetricFilter == "missing";
+
+    public bool IsPendingMetricFilter => ActiveMetricFilter == "pending";
+
+    public bool HasMetricFilter => ActiveMetricFilter != "all";
+
+    public string ActiveMetricFilterLabel => ActiveMetricFilter switch
+    {
+        "online" => "在线工程",
+        "missing" => "路径缺失",
+        "pending" => "待确认摘要",
+        _ => "全部工程"
+    };
+
+    [ObservableProperty]
+    private ProjectOptionItem _selectedStageFilter = ProjectMetadataLabels.StageFilters[0];
+
+    [ObservableProperty]
+    private ProjectOptionItem _selectedPriorityFilter = ProjectMetadataLabels.PriorityFilters[0];
+
+    [ObservableProperty]
+    private ProjectOptionItem _selectedGitFilter = ProjectMetadataLabels.GitFilters[0];
+
+    [ObservableProperty]
+    private string _selectedCategoryFilter = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedTagFilter = string.Empty;
+
+    public IReadOnlyList<string> CategoryFilterOptions =>
+        _projectItems.Values
+            .Select(item => item.Category)
+            .Where(category => !string.IsNullOrWhiteSpace(category))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(category => category, StringComparer.OrdinalIgnoreCase)
+            .Prepend("全部分类")
+            .ToList();
+
+    public IReadOnlyList<string> TagFilterOptions =>
+        _projectItems.Values
+            .SelectMany(item => item.Record.Profile.Tags)
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase)
+            .Prepend("全部标签")
+            .ToList();
 
     [ObservableProperty]
     private bool _hasPendingAutoSummary;
@@ -168,9 +377,117 @@ public partial class MainViewModel : ObservableObject
         UpdateStats();
     }
 
+    partial void OnShowFavoritesOnlyChanged(bool value)
+    {
+        ApplyFilter();
+    }
+
+    partial void OnActiveMetricFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAllMetricFilter));
+        OnPropertyChanged(nameof(IsOnlineMetricFilter));
+        OnPropertyChanged(nameof(IsMissingMetricFilter));
+        OnPropertyChanged(nameof(IsPendingMetricFilter));
+        OnPropertyChanged(nameof(HasMetricFilter));
+        OnPropertyChanged(nameof(ActiveMetricFilterLabel));
+        ApplyFilter();
+    }
+
+    [RelayCommand]
+    private void SelectAllMetricFilter() => ActiveMetricFilter = "all";
+
+    [RelayCommand]
+    private void SelectOnlineMetricFilter() => ActiveMetricFilter = "online";
+
+    [RelayCommand]
+    private void SelectMissingMetricFilter() => ActiveMetricFilter = "missing";
+
+    [RelayCommand]
+    private void SelectPendingMetricFilter() => ActiveMetricFilter = "pending";
+
+    [RelayCommand]
+    private void ClearMetricFilter() => ActiveMetricFilter = "all";
+
+    [RelayCommand]
+    private async Task ClearMissingProjectsAsync()
+    {
+        var missing = _projectItems.Values
+            .Where(item => item.Record.IsMissing)
+            .Select(item => item.Id)
+            .ToList();
+        if (missing.Count == 0)
+        {
+            StatusText = "没有可清理的缺失记录。";
+            return;
+        }
+
+        if (!_dialogs.Confirm(
+                "清理缺失记录",
+                $"将移除 {missing.Count} 条路径已不存在的管理记录，不会删除任何磁盘文件。是否继续？"))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var projectId in missing)
+            {
+                await _repository.RemoveProjectTreeAsync(projectId);
+            }
+
+            ActiveMetricFilter = "all";
+            await LoadDataAsync();
+            StatusText = $"已清理 {missing.Count} 条缺失记录。";
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not clear missing project records.");
+            _dialogs.ShowError("清理缺失记录", exception.Message);
+        }
+    }
+
+    partial void OnSelectedStageFilterChanged(ProjectOptionItem value)
+    {
+        ApplyFilter();
+    }
+
+    partial void OnSelectedPriorityFilterChanged(ProjectOptionItem value)
+    {
+        ApplyFilter();
+    }
+
+    partial void OnSelectedGitFilterChanged(ProjectOptionItem value)
+    {
+        ApplyFilter();
+    }
+
+    partial void OnSelectedCategoryFilterChanged(string value)
+    {
+        ApplyFilter();
+    }
+
+    partial void OnSelectedTagFilterChanged(string value)
+    {
+        ApplyFilter();
+    }
+
     partial void OnSelectedFolderNodeChanged(FolderNodeViewModel? value)
     {
         OnPropertyChanged(nameof(CanReincludeFolder));
+    }
+
+    public void UpdateProjectSelection(IEnumerable<ProjectItemViewModel> items)
+    {
+        SelectedProjects.Clear();
+        foreach (var item in items.DistinctBy(item => item.Id))
+        {
+            SelectedProjects.Add(item);
+        }
+
+        OnPropertyChanged(nameof(SelectedProjectCount));
+        OnPropertyChanged(nameof(HasMultipleSelection));
+        OnPropertyChanged(nameof(HasAnySelection));
+        OnPropertyChanged(nameof(SelectionSummary));
     }
 
     partial void OnSelectedProjectChanged(ProjectItemViewModel? value)
@@ -184,6 +501,16 @@ public partial class MainViewModel : ObservableObject
             EditManualFunctionDescription = string.Empty;
             EditProgress = 0;
             EditProgressNote = string.Empty;
+            EditManualProgressOverride = true;
+            SelectedSuggestedProgressDisplay = "—";
+            SelectedProgressSignalSummary = "尚无自动信号";
+            EditCategory = string.Empty;
+            EditTags = string.Empty;
+            EditIsFavorite = false;
+            EditLifecycleStage = ProjectMetadataLabels.LifecycleStages[0];
+            EditPriority = ProjectMetadataLabels.Priorities[1];
+            EditOwner = string.Empty;
+            EditProjectUrl = string.Empty;
             HasPendingAutoSummary = false;
             SelectedFolderNode = null;
             FolderTree.Clear();
@@ -194,6 +521,20 @@ public partial class MainViewModel : ObservableObject
         EditManualFunctionDescription = value.Record.Profile.ManualFunctionDescription;
         EditProgress = value.Record.Profile.ProgressPercent;
         EditProgressNote = value.Record.Profile.ProgressNote;
+        EditManualProgressOverride = value.Record.Profile.ManualProgressOverride;
+        SelectedSuggestedProgressDisplay = value.SuggestedProgressDisplay;
+        SelectedProgressSignalSummary = value.ProgressSignalSummary;
+        EditCategory = value.Record.Profile.Category;
+        EditTags = string.Join(", ", value.Record.Profile.Tags);
+        EditIsFavorite = value.Record.Profile.IsFavorite;
+        EditLifecycleStage = ProjectMetadataLabels.LifecycleStages
+            .FirstOrDefault(option => option.Value == value.Record.Profile.LifecycleStage.ToString())
+            ?? ProjectMetadataLabels.LifecycleStages[0];
+        EditPriority = ProjectMetadataLabels.Priorities
+            .FirstOrDefault(option => option.Value == value.Record.Profile.Priority.ToString())
+            ?? ProjectMetadataLabels.Priorities[1];
+        EditOwner = value.Record.Profile.Owner;
+        EditProjectUrl = value.Record.Profile.ProjectUrl;
         HasPendingAutoSummary = value.HasPendingAutoSummary;
         SelectedFolderNode = null;
         _ = LoadFolderTreeAsync(value.Record.Id);
@@ -213,13 +554,23 @@ public partial class MainViewModel : ObservableObject
         try
         {
             await _repository.InitializeAsync(cancellationToken);
+            var automaticBackup = await _backupService.RunAutomaticBackupIfDueAsync(
+                _repository,
+                cancellationToken);
+            if (automaticBackup is { Succeeded: false })
+            {
+                AppLog.Warning($"Automatic backup failed: {automaticBackup.Message}");
+                StatusText = automaticBackup.Message;
+            }
             _ignoreRules = (await _repository.GetIgnoreRulesAsync(cancellationToken)).ToList();
             await LoadEditorsAsync(cancellationToken);
             await LoadDataAsync(cancellationToken);
 
             if (_roots.Count > 0)
             {
-                await ScanAllRootsAsync(cancellationToken);
+                await ScanAllRootsAsync(
+                    cancellationToken,
+                    forceFullScan: false);
                 _ = SyncAllGitHubAsync(onlyLanguages: true);
             }
             else
@@ -253,7 +604,7 @@ public partial class MainViewModel : ObservableObject
         {
             await _repository.AddRootAsync(folder, null);
             await LoadDataAsync();
-            await ScanAllRootsAsync();
+            await ScanAllRootsAsync(forceFullScan: true);
         }
         catch (Exception exception)
         {
@@ -270,7 +621,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshAsync()
     {
-        await ScanAllRootsAsync();
+        await ScanAllRootsAsync(forceFullScan: true);
         await SyncAllGitHubAsync(onlyLanguages: false);
     }
 
@@ -306,13 +657,172 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ShowOverview()
     {
+        IsDashboardView = false;
         IsOverviewView = true;
     }
 
     [RelayCommand]
     private void ShowTree()
     {
+        IsDashboardView = false;
         IsOverviewView = false;
+    }
+
+    [RelayCommand]
+    private void ShowDashboard()
+    {
+        IsOverviewView = false;
+        IsDashboardView = true;
+    }
+
+    [RelayCommand]
+    private void DashboardSelectStage(string? stage)
+    {
+        SelectedStageFilter = ProjectMetadataLabels.StageFilters
+            .FirstOrDefault(item => item.Value == stage)
+            ?? ProjectMetadataLabels.StageFilters[0];
+        ShowOverview();
+    }
+
+    [RelayCommand]
+    private void DashboardSelectPriority(string? priority)
+    {
+        SelectedPriorityFilter = ProjectMetadataLabels.PriorityFilters
+            .FirstOrDefault(item => item.Value == priority)
+            ?? ProjectMetadataLabels.PriorityFilters[0];
+        ShowOverview();
+    }
+
+    [RelayCommand]
+    private void DashboardSearch(string? query)
+    {
+        SearchText = query ?? string.Empty;
+        ShowOverview();
+    }
+
+    [RelayCommand]
+    private void DashboardShowMissing()
+    {
+        ActiveMetricFilter = "missing";
+        ShowOverview();
+    }
+
+    [RelayCommand]
+    private void ShowAlerts()
+    {
+        ActiveMetricFilter = "all";
+        ShowOverview();
+    }
+
+    [RelayCommand]
+    private void OpenAlert(ProjectAlert? alert)
+    {
+        if (alert is null)
+        {
+            return;
+        }
+
+        SearchText = alert.FilterQuery;
+        ShowOverview();
+    }
+
+    [RelayCommand]
+    private async Task AddProjectLinkAsync()
+    {
+        if (SelectedProject is null || _projectItems.Count < 2)
+        {
+            return;
+        }
+
+        var targetName = _dialogs.PromptText(
+            "添加关联工程",
+            "输入目标工程名称（支持部分匹配）。",
+            string.Empty);
+        if (string.IsNullOrWhiteSpace(targetName))
+        {
+            return;
+        }
+
+        var target = _projectItems.Values
+            .FirstOrDefault(item =>
+                item.Id != SelectedProject.Id &&
+                item.Name.Contains(targetName.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (target is null)
+        {
+            _dialogs.ShowError("关联工程", "未找到匹配的目标工程。");
+            return;
+        }
+
+        var linkTypeText = _dialogs.PromptText(
+            "关联类型",
+            "输入：相关 / 依赖 / 共享库",
+            "相关");
+        if (linkTypeText is null)
+        {
+            return;
+        }
+
+        var linkType = linkTypeText.Trim() switch
+        {
+            "依赖" => ProjectLinkType.DependsOn,
+            "共享库" => ProjectLinkType.SharedLibrary,
+            _ => ProjectLinkType.Related
+        };
+        await _repository.AddProjectLinkAsync(new ProjectLink
+        {
+            Id = Guid.NewGuid(),
+            SourceProjectId = SelectedProject.Id,
+            TargetProjectId = target.Id,
+            Type = linkType,
+            Note = target.Name,
+            CreatedAt = DateTimeOffset.Now
+        });
+        await LoadDataAsync(selectProjectId: SelectedProject.Id);
+        StatusText = $"已关联工程：{target.Name}";
+    }
+
+    [RelayCommand]
+    private async Task RemoveProjectLinkAsync(ProjectLink? link)
+    {
+        link ??= SelectedProject?.Links.FirstOrDefault();
+        if (link is null)
+        {
+            return;
+        }
+
+        await _repository.RemoveProjectLinkAsync(link.Id);
+        await LoadDataAsync(selectProjectId: SelectedProject?.Id);
+        StatusText = "已移除关联工程。";
+    }
+
+    [RelayCommand]
+    private async Task GenerateAiSummaryAsync()
+    {
+        if (SelectedProject is null)
+        {
+            return;
+        }
+
+        var enabled = await _repository.GetSettingAsync("ai.summary.enabled");
+        if (!string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            _dialogs.ShowError(
+                "AI 语义摘要",
+                "AI 语义摘要默认关闭。请先在“数据与备份”设置中明确开启后再使用。");
+            return;
+        }
+
+        var summary = $"离线摘要：{SelectedProject.Name}，基于 README/配置/目录结构生成；未发送任何源码到外部服务。";
+        await _repository.SaveAiSummaryAsync(new ProjectAiSummary
+        {
+            ProjectId = SelectedProject.Id,
+            Summary = summary,
+            Model = "local-placeholder",
+            SourceScope = SelectedProject.SourceFilesDisplay,
+            GeneratedAt = DateTimeOffset.Now
+        });
+        await LoadDataAsync(selectProjectId: SelectedProject.Id);
+        StatusText = "已生成本地 AI 语义摘要占位结果。";
     }
 
     [RelayCommand]
@@ -330,6 +840,44 @@ public partial class MainViewModel : ObservableObject
         catch (Exception exception)
         {
             _dialogs.ShowError("打开目录", exception.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenGitRemote()
+    {
+        if (SelectedProject is null || !SelectedProject.CanOpenGitRemote)
+        {
+            return;
+        }
+
+        try
+        {
+            _shell.OpenUrl(SelectedProject.Record.Git!.RemoteUrl);
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not open Git remote.");
+            _dialogs.ShowError("打开远程仓库", exception.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenProjectUrl()
+    {
+        if (SelectedProject is null || !SelectedProject.CanOpenProjectUrl)
+        {
+            return;
+        }
+
+        try
+        {
+            _shell.OpenUrl(SelectedProject.ProjectUrl);
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not open project URL.");
+            _dialogs.ShowError("打开项目链接", exception.Message);
         }
     }
 
@@ -419,10 +967,31 @@ public partial class MainViewModel : ObservableObject
             profile.ManualFunctionDescription = EditManualFunctionDescription.Trim();
             profile.ProgressPercent = Math.Clamp((int)Math.Round(EditProgress), 0, 100);
             profile.ProgressNote = EditProgressNote.Trim();
+            profile.ManualProgressOverride = EditManualProgressOverride;
+            profile.Category = EditCategory.Trim();
+            profile.Tags = EditTags
+                .Split([',', '，', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            profile.IsFavorite = EditIsFavorite;
+            profile.LifecycleStage = Enum.TryParse<ProjectLifecycleStage>(
+                EditLifecycleStage.Value,
+                out var stage)
+                ? stage
+                : ProjectLifecycleStage.Planning;
+            profile.Priority = Enum.TryParse<ProjectPriority>(
+                EditPriority.Value,
+                out var priority)
+                ? priority
+                : ProjectPriority.Medium;
+            profile.Owner = EditOwner.Trim();
+            profile.ProjectUrl = EditProjectUrl.Trim();
 
             await _repository.SaveProfileAsync(profile);
             SelectedProject.RefreshAll();
             UpdateStats();
+            ApplyFilter();
             StatusText = $"已保存 {SelectedProject.Name}。";
         }
         catch (Exception exception)
@@ -431,6 +1000,25 @@ public partial class MainViewModel : ObservableObject
             StatusText = "无法保存工程资料。";
             _dialogs.ShowError("保存工程资料", exception.Message);
         }
+    }
+
+    [RelayCommand]
+    private async Task ApplySuggestedProgressAsync()
+    {
+        if (SelectedProject is null || !SelectedProject.HasProgressSignal)
+        {
+            return;
+        }
+
+        EditProgress = SelectedProject.SuggestedProgress;
+        EditManualProgressOverride = true;
+        SelectedProject.Record.Profile.ProgressPercent = SelectedProject.SuggestedProgress;
+        SelectedProject.Record.Profile.ManualProgressOverride = true;
+        await _repository.SaveProfileAsync(SelectedProject.Record.Profile);
+        SelectedProject.RefreshAll();
+        UpdateStats();
+        ApplyFilter();
+        StatusText = $"已采用自动建议进度：{SelectedProject.SuggestedProgress}%。";
     }
 
     [RelayCommand]
@@ -490,6 +1078,155 @@ public partial class MainViewModel : ObservableObject
             AppLog.Error(exception, "Could not change project exclusion.");
             _dialogs.ShowError("工程排除设置", exception.Message);
         }
+    }
+
+    [RelayCommand]
+    private async Task ExcludeSelectedAsync()
+    {
+        var ids = SelectedProjects.Select(item => item.Id).ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        if (!_dialogs.Confirm(
+                "批量排除",
+                $"确认从索引中排除 {ids.Count} 个选中工程？工程资料会保留，可稍后恢复。"))
+        {
+            return;
+        }
+
+        try
+        {
+            await _repository.SetProjectsExcludedAsync(ids, true);
+            await LoadDataAsync();
+            StatusText = $"已排除 {ids.Count} 个工程。";
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not exclude selected projects.");
+            _dialogs.ShowError("批量排除", exception.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RestoreSelectedAsync()
+    {
+        var ids = SelectedProjects.Select(item => item.Id).ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await _repository.SetProjectsExcludedAsync(ids, false);
+            await LoadDataAsync();
+            StatusText = $"已恢复 {ids.Count} 个工程。";
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not restore selected projects.");
+            _dialogs.ShowError("批量恢复", exception.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task EditSelectedMetadataAsync()
+    {
+        if (SelectedProjects.Count == 0)
+        {
+            return;
+        }
+
+        var result = _batchMetadataDialogService.ShowDialog(SelectedProjects.Count);
+        if (result is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tags = result.Tags
+                .Split([',', '，', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+            await _repository.UpdateProjectMetadataBatchAsync(new ProjectBatchUpdate
+            {
+                ProjectIds = SelectedProjects.Select(item => item.Id).ToList(),
+                IsFavorite = result.UpdateFavorite ? result.IsFavorite : null,
+                LifecycleStage = result.UpdateLifecycleStage ? result.LifecycleStage : null,
+                Priority = result.UpdatePriority ? result.Priority : null,
+                ReplaceTags = result.ReplaceTags,
+                Tags = tags
+            });
+            await LoadDataAsync();
+            StatusText = "已更新选中工程的属性。";
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not update selected project metadata.");
+            _dialogs.ShowError("批量编辑属性", exception.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshSelectedAsync()
+    {
+        if (SelectedProjects.Count == 0)
+        {
+            return;
+        }
+
+        var rootIds = SelectedProjects
+            .Select(item => item.Record.RootId)
+            .Distinct()
+            .ToList();
+        var roots = _roots.Where(root => rootIds.Contains(root.Id)).ToList();
+        if (roots.Count == 0)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            _ignoreRules = (await _repository.GetIgnoreRulesAsync()).ToList();
+            foreach (var root in roots)
+            {
+                StatusText = $"正在刷新 {root.Name}...";
+                var progress = new Progress<ProjectScanProgress>(item =>
+                {
+                    ScanProgressText = string.IsNullOrWhiteSpace(item.CurrentProject)
+                        ? $"{root.Name}: {item.Stage}"
+                        : $"{root.Name}: {item.Processed}/{item.Total} · {item.CurrentProject}";
+                });
+                var scanResult = await _scanner.ScanRootAsync(root, _ignoreRules, progress);
+                await _repository.SaveScanAsync(scanResult);
+            }
+
+            await LoadDataAsync();
+            StatusText = $"已刷新 {roots.Count} 个根目录（覆盖选中的 {SelectedProjects.Count} 个工程）。";
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not refresh selected projects.");
+            _dialogs.ShowError("批量刷新", exception.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            ScanProgressText = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearProjectSelection()
+    {
+        SelectedProjects.Clear();
+        OnPropertyChanged(nameof(SelectedProjectCount));
+        OnPropertyChanged(nameof(HasMultipleSelection));
+        OnPropertyChanged(nameof(HasAnySelection));
+        OnPropertyChanged(nameof(SelectionSummary));
     }
 
     [RelayCommand]
@@ -642,7 +1379,64 @@ public partial class MainViewModel : ObservableObject
     {
         _ignoreRulesDialogService.ShowDialog();
         _ignoreRules = (await _repository.GetIgnoreRulesAsync()).ToList();
-        await ScanAllRootsAsync();
+        await ScanAllRootsAsync(forceFullScan: true);
+    }
+
+    [RelayCommand]
+    private void OpenSettings()
+    {
+        _settingsDialogService.ShowDialog();
+    }
+
+    [RelayCommand]
+    private void ExportProjects()
+    {
+        var options = _exportDialogService.ShowDialog();
+        if (options is null)
+        {
+            return;
+        }
+
+        var extension = options.Format switch
+        {
+            ProjectExportFormat.Csv => ".csv",
+            ProjectExportFormat.Json => ".json",
+            _ => ".md"
+        };
+        var filter = options.Format switch
+        {
+            ProjectExportFormat.Csv => "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+            ProjectExportFormat.Json => "JSON files (*.json)|*.json|All files (*.*)|*.*",
+            _ => "Markdown files (*.md)|*.md|All files (*.*)|*.*"
+        };
+        var path = _dialogs.PickSaveFile(
+            "导出工程清单",
+            filter,
+            $"ProjectAtlas-projects-{DateTime.Now:yyyyMMdd}{extension}");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var source = Projects.Count > 0 ? Projects.Select(item => item.Record).ToList() : _projectItems.Values.Select(item => item.Record).ToList();
+            var content = _projectExportService.Export(
+                source,
+                new ProjectExportOptions
+                {
+                    Format = options.Format,
+                    IncludeExcluded = options.IncludeExcluded,
+                    IncludeMissing = options.IncludeMissing
+                });
+            _projectExportService.WriteFile(path, content);
+            StatusText = $"工程清单已导出：{path}";
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error(exception, "Could not export project list.");
+            _dialogs.ShowError("导出工程清单", exception.Message);
+        }
     }
 
     [RelayCommand]
@@ -670,7 +1464,7 @@ public partial class MainViewModel : ObservableObject
         {
             await _repository.AddIgnoreRuleAsync($"!{rootRelative}", project.RootId);
             _ignoreRules = (await _repository.GetIgnoreRulesAsync()).ToList();
-            await ScanAllRootsAsync();
+            await ScanAllRootsAsync(forceFullScan: true);
             StatusText = $"已包含目录：{folderRelative}";
         }
         catch (Exception exception)
@@ -687,32 +1481,57 @@ public partial class MainViewModel : ObservableObject
     {
         var previousRootId = SelectedRootFilter?.RootId;
         var previousProjectId = selectProjectId ?? SelectedProject?.Id;
+        var previousSelectedIds = SelectedProjects.Select(item => item.Id).ToHashSet();
         var roots = await _repository.GetRootsAsync(cancellationToken);
         var projects = await _repository.GetProjectsAsync(cancellationToken);
 
         _roots = roots.ToList();
         _projectItems.Clear();
+        var loadedItems = new List<ProjectItemViewModel>();
         foreach (var project in projects)
         {
-            _projectItems[project.Id] = new ProjectItemViewModel(project);
+            var item = new ProjectItemViewModel(project)
+            {
+                IconSource = _projectIconService.DefaultIcon
+            };
+            _projectItems[project.Id] = item;
+            loadedItems.Add(item);
         }
+        _ = LoadProjectIconsAsync(loadedItems);
+        OnPropertyChanged(nameof(CategoryFilterOptions));
+        OnPropertyChanged(nameof(TagFilterOptions));
+
+        SelectedProjects.Clear();
+        foreach (var selectedId in previousSelectedIds)
+        {
+            if (_projectItems.TryGetValue(selectedId, out var selectedItem))
+            {
+                SelectedProjects.Add(selectedItem);
+            }
+        }
+        OnPropertyChanged(nameof(SelectedProjectCount));
+        OnPropertyChanged(nameof(HasMultipleSelection));
+        OnPropertyChanged(nameof(HasAnySelection));
+        OnPropertyChanged(nameof(SelectionSummary));
 
         _suppressFilter = true;
         RootFilters.Clear();
         RootFilters.Add(new RootFilterItemViewModel(
             null,
             "全部工程",
+            string.Empty,
             "全部根目录",
             true,
-            projects.Count(project => !project.IsExcluded)));
+            projects.Count(project => !project.IsExcluded && !project.IsMissing)));
 
         foreach (var root in _roots)
         {
             var rootProjects = projects.Count(project =>
-                project.RootId == root.Id && !project.IsExcluded);
+                project.RootId == root.Id && !project.IsExcluded && !project.IsMissing);
             RootFilters.Add(new RootFilterItemViewModel(
                 root.Id,
                 root.Name,
+                root.Path,
                 root.IsAvailable ? "在线" : "离线",
                 root.IsAvailable,
                 rootProjects));
@@ -734,6 +1553,11 @@ public partial class MainViewModel : ObservableObject
         {
             SelectedProject = null;
         }
+
+        if (SelectedProject is null && SelectedProjects.Count > 0)
+        {
+            SelectedProject = SelectedProjects[0];
+        }
     }
 
     private void ApplyFilter()
@@ -748,6 +1572,13 @@ public partial class MainViewModel : ObservableObject
         var filtered = _projectItems.Values
             .Where(item => rootId is null || item.Record.RootId == rootId)
             .Where(item => ShowExcludedProjects || !item.Record.IsExcluded)
+            .Where(item => MatchesMetricFilter(item))
+            .Where(item => !ShowFavoritesOnly || item.IsFavorite)
+            .Where(item => MatchesStageFilter(item))
+            .Where(item => MatchesPriorityFilter(item))
+            .Where(item => MatchesGitFilter(item))
+            .Where(item => MatchesCategoryFilter(item))
+            .Where(item => MatchesTagFilter(item))
             .Where(item => MatchesSearch(item, query))
             .OrderBy(item => item.RootName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Record.Kind)
@@ -759,6 +1590,19 @@ public partial class MainViewModel : ObservableObject
         {
             Projects.Add(item);
         }
+
+        var filteredIds = filtered.Select(item => item.Id).ToHashSet();
+        for (var index = SelectedProjects.Count - 1; index >= 0; index--)
+        {
+            if (!filteredIds.Contains(SelectedProjects[index].Id))
+            {
+                SelectedProjects.RemoveAt(index);
+            }
+        }
+        OnPropertyChanged(nameof(SelectedProjectCount));
+        OnPropertyChanged(nameof(HasMultipleSelection));
+        OnPropertyChanged(nameof(HasAnySelection));
+        OnPropertyChanged(nameof(SelectionSummary));
 
         HasProjects = filtered.Count > 0;
         if (SelectedProject is not null &&
@@ -773,6 +1617,29 @@ public partial class MainViewModel : ObservableObject
             : $"显示 {filtered.Count} / {_projectItems.Count} 个工程。";
     }
 
+    private async Task LoadProjectIconsAsync(
+        IReadOnlyList<ProjectItemViewModel> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var results = await Task.Run(() => items
+            .Select(item => (
+                Item: item,
+                Icon: _projectIconService.GetProjectIcon(item.Path)))
+            .ToList());
+        foreach (var (item, icon) in results)
+        {
+            if (_projectItems.TryGetValue(item.Id, out var current) &&
+                ReferenceEquals(current, item))
+            {
+                item.IconSource = icon;
+            }
+        }
+    }
+
     private static bool MatchesSearch(ProjectItemViewModel item, string query)
     {
         if (query.Length == 0)
@@ -784,8 +1651,52 @@ public partial class MainViewModel : ObservableObject
                item.Path.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                item.TechStackDisplay.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                item.Description.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-               item.FunctionDescription.Contains(query, StringComparison.OrdinalIgnoreCase);
+               item.FunctionDescription.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               item.Category.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               item.TagsDisplay.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               item.Owner.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               item.ProjectUrl.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
+
+    private bool MatchesStageFilter(ProjectItemViewModel item) =>
+        string.IsNullOrWhiteSpace(SelectedStageFilter.Value) ||
+        string.Equals(
+            item.LifecycleStage.ToString(),
+            SelectedStageFilter.Value,
+            StringComparison.OrdinalIgnoreCase);
+
+    private bool MatchesPriorityFilter(ProjectItemViewModel item) =>
+        string.IsNullOrWhiteSpace(SelectedPriorityFilter.Value) ||
+        string.Equals(
+            item.Priority.ToString(),
+            SelectedPriorityFilter.Value,
+            StringComparison.OrdinalIgnoreCase);
+
+    private bool MatchesGitFilter(ProjectItemViewModel item)
+    {
+        return SelectedGitFilter.Value switch
+        {
+            "repository" => item.Record.Git?.IsRepository == true,
+            "dirty" => item.Record.Git is { IsRepository: true, IsDirty: true },
+            "not-repository" => item.Record.Git?.IsRepository != true,
+            _ => true
+        };
+    }
+
+    private bool MatchesCategoryFilter(ProjectItemViewModel item) =>
+        string.IsNullOrWhiteSpace(SelectedCategoryFilter) ||
+        SelectedCategoryFilter == "全部分类" ||
+        string.Equals(item.Category, SelectedCategoryFilter, StringComparison.OrdinalIgnoreCase);
+
+    private bool MatchesTagFilter(ProjectItemViewModel item) =>
+        string.IsNullOrWhiteSpace(SelectedTagFilter) ||
+        SelectedTagFilter == "全部标签" ||
+        item.Record.Profile.Tags.Contains(SelectedTagFilter, StringComparer.OrdinalIgnoreCase);
+
+    private bool MatchesMetricFilter(ProjectItemViewModel item) => ActiveMetricFilter switch
+    {
+        _ => ProjectViewFilter.MatchesMetric(item.Record, ActiveMetricFilter)
+    };
 
     private void RebuildTree(IReadOnlyList<ProjectItemViewModel> visibleProjects)
     {
@@ -845,7 +1756,9 @@ public partial class MainViewModel : ObservableObject
         return node;
     }
 
-    private async Task ScanAllRootsAsync(CancellationToken cancellationToken = default)
+    private async Task ScanAllRootsAsync(
+        CancellationToken cancellationToken = default,
+        bool forceFullScan = true)
     {
         if (_roots.Count == 0)
         {
@@ -859,6 +1772,8 @@ public partial class MainViewModel : ObservableObject
         var pendingUpdates = 0;
         var errorCount = 0;
         var skippedRoots = 0;
+        var reusedProjects = 0;
+        var scannedProjects = 0;
 
         try
         {
@@ -880,9 +1795,16 @@ public partial class MainViewModel : ObservableObject
                         : $"{root.Name}: {item.Processed}/{item.Total} · {item.CurrentProject}";
                 });
 
+                var cachedSignatures = forceFullScan
+                    ? null
+                    : await _repository.GetProjectScanSignaturesAsync(
+                        root.Id,
+                        cancellationToken);
                 var scanResult = await _scanner.ScanRootAsync(
                     root,
                     _ignoreRules,
+                    cachedSignatures,
+                    forceFullScan,
                     progress,
                     cancellationToken);
 
@@ -922,6 +1844,8 @@ public partial class MainViewModel : ObservableObject
                 addedProjects += saveResult.AddedProjects;
                 missingProjects += saveResult.MissingProjects;
                 pendingUpdates += saveResult.PendingDescriptionUpdates;
+                reusedProjects += scanResult.ReusedProjects;
+                scannedProjects += scanResult.ScannedProjects;
                 if (!scanResult.IsAvailable)
                 {
                     errorCount++;
@@ -930,9 +1854,11 @@ public partial class MainViewModel : ObservableObject
 
             await LoadDataAsync(cancellationToken);
             StatusText = errorCount == 0
-                ? $"扫描完成 · 新增 {addedProjects} 个工程" +
+                ? $"{(forceFullScan ? "完整扫描" : "增量扫描")}完成 · 新增 {addedProjects} 个工程" +
                   (excludedNewProjects > 0 ? $"（排除 {excludedNewProjects} 个）" : string.Empty) +
                   (skippedRoots > 0 ? $" · 跳过 {skippedRoots} 个根目录" : string.Empty) +
+                  (reusedProjects > 0 ? $" · 复用 {reusedProjects} 个未变化工程" : string.Empty) +
+                  (scannedProjects > 0 ? $" · 更新 {scannedProjects} 个工程" : string.Empty) +
                   $" · {pendingUpdates} 个摘要待确认。"
                 : $"扫描完成，{errorCount} 个根目录不可用。";
             ScanProgressText = missingProjects > 0
@@ -1137,18 +2063,25 @@ public partial class MainViewModel : ObservableObject
 
     private void UpdateStats()
     {
-        var activeProjects = _projectItems.Values
-            .Where(item => !item.IsExcluded)
-            .ToList();
-
-        TotalProjectCount = activeProjects.Count;
+        var counts = ProjectViewFilter.CalculateCounts(
+            _projectItems.Values.Select(item => item.Record));
+        TotalProjectCount = counts.Total;
         RootCount = _roots.Count;
-        OnlineProjectCount = activeProjects.Count(item => item.IsAvailable);
-        PendingUpdateCount = activeProjects.Count(item => item.HasPendingAutoSummary);
-        MissingProjectCount = activeProjects.Count(item => !item.IsAvailable);
-        AverageProgressDisplay = activeProjects.Count == 0
+        OnlineProjectCount = counts.Online;
+        PendingUpdateCount = counts.Pending;
+        MissingProjectCount = counts.Missing;
+        Dashboard = ProjectDashboardCalculator.Calculate(
+            _projectItems.Values.Select(item => item.Record));
+        Alerts = ProjectAlertCalculator.Calculate(
+            _projectItems.Values.Select(item => item.Record));
+        OnPropertyChanged(nameof(AlertCount));
+        OnPropertyChanged(nameof(HasAlerts));
+        var visibleProjects = _projectItems.Values
+            .Where(item => !item.IsExcluded && !item.Record.IsMissing)
+            .ToList();
+        AverageProgressDisplay = visibleProjects.Count == 0
             ? "0%"
-            : $"{Math.Round(activeProjects.Average(item => item.ProgressPercent)):0}%";
+            : $"{Math.Round(visibleProjects.Average(item => item.ProgressPercent)):0}%";
     }
 
     private async Task LoadEditorsAsync(CancellationToken cancellationToken)

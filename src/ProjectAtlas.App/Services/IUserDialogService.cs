@@ -6,6 +6,10 @@ public interface IUserDialogService
 
     string? PickExecutable(string title);
 
+    string? PickBackupFile(string title, string? initialDirectory = null);
+
+    string? PickSaveFile(string title, string filter, string defaultFileName);
+
     string? PromptText(string title, string message, string initialValue);
 
     string? PromptSecret(string title, string message, string initialValue);

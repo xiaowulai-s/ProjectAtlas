@@ -33,6 +33,18 @@ The default rules exclude `.git`, dependency folders, build output and caches. I
 ## Safety boundaries
 
 - Project metadata is stored only in the application database.
+- SQLite backups use the Online Backup API, are integrity-checked before becoming visible, and restore is applied before the database is opened on the next startup.
+- The active data directory is selected through `%LOCALAPPDATA%\ProjectAtlas\data-location.json`; existing target databases are never overwritten and managed project roots cannot be used as the data directory.
+- Schema v4 extends `profiles` with fixed metadata columns using idempotent migrations; existing rows receive safe defaults and existing profile data is never rewritten during migration.
+- Batch metadata and exclusion updates run inside one SQLite transaction; batch refresh rescans each selected project's root once and does not modify unrelated projects.
+- Top-level folders are treated as projects only when they contain a project marker or README; nested subprojects are limited to two levels below a project and must contain a project marker.
+- Missing records remain persisted for recovery, but are excluded from the default project list and total; metric filters expose missing/online/pending subsets.
+- Project icons are resolved from nearby executables through the Windows shell, with the application icon as fallback.
+- Project exports are read-only snapshots of the current filtered records; Markdown groups by root, CSV uses UTF-8 BOM and RFC-style escaping, and JSON preserves structured metadata.
+- Schema v5 adds `project_scan_cache`; startup scanning reuses projects with unchanged marker/directory/Git signatures, while manual refresh forces full extraction.
+- Dashboard analytics are calculated in Core from existing project/profile/Git/GitHub records; project icon extraction is bounded and performed off the UI thread.
+- Schema v6 extends `git_cache` with ahead/behind, upstream, detached-head and recent-commit fields; Git detail actions open only HTTP/HTTPS remotes.
+- Schema v7 adds progress signals, project relationships and optional AI summaries; AI summaries remain disabled by default and the local implementation never uploads source code.
 - Root folders cannot be renamed, moved or deleted from the application.
 - Rename and move are limited to project/subproject folders; move destinations must be inside a managed root and may belong to a different root.
 - File operations update the database path subtree transactionally; filesystem changes are rolled back when the database update fails.

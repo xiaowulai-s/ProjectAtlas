@@ -31,6 +31,33 @@ public sealed class WpfUserDialogService : IUserDialogService
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
+    public string? PickBackupFile(string title, string? initialDirectory = null)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = title,
+            Filter = "SQLite backups (*.db)|*.db|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+            InitialDirectory = initialDirectory ?? string.Empty
+        };
+
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    public string? PickSaveFile(string title, string filter, string defaultFileName)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = title,
+            Filter = filter,
+            FileName = defaultFileName,
+            OverwritePrompt = true
+        };
+
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
     public string? PromptText(string title, string message, string initialValue)
     {
         var dialog = new TextPromptDialog(title, message, initialValue)

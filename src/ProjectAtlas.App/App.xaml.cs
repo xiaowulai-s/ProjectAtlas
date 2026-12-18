@@ -6,6 +6,7 @@ using ProjectAtlas.App.ViewModels;
 using ProjectAtlas.Core.Abstractions;
 using ProjectAtlas.Infrastructure;
 using ProjectAtlas.Infrastructure.Data;
+using ProjectAtlas.Infrastructure.Export;
 using ProjectAtlas.Infrastructure.FileSystem;
 using ProjectAtlas.Infrastructure.GitHub;
 using ProjectAtlas.Infrastructure.Logging;
@@ -42,11 +43,24 @@ public partial class App : Application
 
         try
         {
-            AppLog.Initialize();
-            AppLog.Information("Project Atlas starting.");
+            var dataDirectoryService = new DataDirectoryService(AppPaths.DefaultApplicationDirectory);
+            var startupResult = await dataDirectoryService.ApplyPendingOperationsAsync();
+            AppPaths.Initialize(startupResult.ActiveDataDirectory);
             AppPaths.EnsureDataDirectory();
+            AppLog.Initialize();
+            AppLog.Information($"Project Atlas starting. Data directory: {startupResult.ActiveDataDirectory}");
+            if (!string.IsNullOrWhiteSpace(startupResult.Notice))
+            {
+                AppLog.Information($"Data directory startup notice: {startupResult.Notice}");
+            }
 
             var services = new ServiceCollection();
+            services.AddSingleton<IDataDirectoryService>(dataDirectoryService);
+            services.AddSingleton<IDatabaseBackupService>(provider =>
+                new DatabaseBackupService(
+                    AppPaths.DatabasePath,
+                    AppPaths.BackupsDirectory,
+                    provider.GetRequiredService<IDataDirectoryService>()));
             services.AddSingleton<IProjectRepository>(
                 _ => new SqliteProjectRepository(AppPaths.DatabasePath));
             services.AddSingleton<IGitInfoReader, GitInfoReader>();
@@ -59,10 +73,16 @@ public partial class App : Application
             services.AddSingleton<IProjectFileOperationCoordinator, ProjectFileOperationCoordinator>();
             services.AddSingleton<IOperationHistoryDialogService, OperationHistoryDialogService>();
             services.AddSingleton<IIgnoreRulesDialogService, IgnoreRulesDialogService>();
+            services.AddSingleton<ISettingsDialogService, SettingsDialogService>();
+            services.AddSingleton<IBatchMetadataDialogService, BatchMetadataDialogService>();
             services.AddSingleton<IUserDialogService, WpfUserDialogService>();
+            services.AddSingleton<IProjectIconService, ProjectIconService>();
+            services.AddSingleton<IProjectExportService, ProjectExportService>();
+            services.AddSingleton<IExportDialogService, ExportDialogService>();
             services.AddSingleton<IShellService, WindowsShellService>();
             services.AddTransient<OperationHistoryViewModel>();
             services.AddTransient<IgnoreRulesViewModel>();
+            services.AddTransient<SettingsViewModel>();
             services.AddSingleton<MainViewModel>();
 
             _serviceProvider = services.BuildServiceProvider();

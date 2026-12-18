@@ -26,7 +26,10 @@ public sealed class ProjectScanner : IProjectScanner
         "*.vbproj"
     ];
 
+    private const int MaxSubprojectDepth = 1;
+
     private readonly ProjectDescriptionExtractor _descriptionExtractor = new();
+    private static readonly ProgressSignalScanner ProgressSignalScanner = new();
     private readonly IGitInfoReader _gitInfoReader;
 
     public ProjectScanner(IGitInfoReader gitInfoReader)
@@ -40,14 +43,39 @@ public sealed class ProjectScanner : IProjectScanner
         IProgress<ProjectScanProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        return ScanRootAsync(
+            root,
+            ignoreRules,
+            cachedSignatures: null,
+            forceFullScan: true,
+            progress,
+            cancellationToken);
+    }
+
+    public Task<RootScanResult> ScanRootAsync(
+        ProjectRoot root,
+        IReadOnlyList<IgnoreRule> ignoreRules,
+        IReadOnlyDictionary<string, string>? cachedSignatures,
+        bool forceFullScan,
+        IProgress<ProjectScanProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
         return Task.Run(
-            () => ScanRoot(root, ignoreRules, progress, cancellationToken),
+            () => ScanRoot(
+                root,
+                ignoreRules,
+                cachedSignatures,
+                forceFullScan,
+                progress,
+                cancellationToken),
             cancellationToken);
     }
 
     private RootScanResult ScanRoot(
         ProjectRoot root,
         IReadOnlyList<IgnoreRule> ignoreRules,
+        IReadOnlyDictionary<string, string>? cachedSignatures,
+        bool forceFullScan,
         IProgress<ProjectScanProgress>? progress,
         CancellationToken cancellationToken)
     {
@@ -67,6 +95,7 @@ public sealed class ProjectScanner : IProjectScanner
 
         var matcher = new IgnoreMatcher(ignoreRules, root.Id);
         var projectDirectories = EnumerateImmediateDirectories(root.Path, matcher)
+            .Where(directory => IsProjectDirectory(directory.FullName))
             .OrderBy(directory => directory.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -99,11 +128,15 @@ public sealed class ProjectScanner : IProjectScanner
                     directory.FullName,
                     null,
                     ProjectKind.Project,
-                    projectMatcher));
+                    projectMatcher,
+                    cachedSignatures,
+                    forceFullScan,
+                    result));
                 foreach (var subproject in scanner.DiscoverSubprojects(
                              directory.FullName,
                              directory.FullName,
-                             projectMatcher))
+                             projectMatcher,
+                             0))
                 {
                     result.Projects.Add(scanner.ScanProject(
                         subproject.Path,
@@ -112,7 +145,10 @@ public sealed class ProjectScanner : IProjectScanner
                         new IgnoreMatcher(
                             ignoreRules,
                             root.Id,
-                            Path.GetRelativePath(root.Path, subproject.Path))));
+                            Path.GetRelativePath(root.Path, subproject.Path)),
+                        cachedSignatures,
+                        forceFullScan,
+                        result));
                 }
             }
         }
@@ -161,6 +197,25 @@ public sealed class ProjectScanner : IProjectScanner
         }
     }
 
+    private static bool IsProjectDirectory(string directory)
+    {
+        if (ScannerContext.ContainsProjectMarker(directory))
+        {
+            return true;
+        }
+
+        try
+        {
+            return Directory
+                .EnumerateFiles(directory, "README*", SearchOption.TopDirectoryOnly)
+                .Any();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private sealed class ScannerContext
     {
         private readonly ProjectRoot _root;
@@ -195,11 +250,43 @@ public sealed class ProjectScanner : IProjectScanner
             string projectPath,
             string? parentPath,
             ProjectKind kind,
-            IgnoreMatcher matcher)
+            IgnoreMatcher matcher,
+            IReadOnlyDictionary<string, string>? cachedSignatures,
+            bool forceFullScan,
+            RootScanResult rootResult)
         {
             _cancellationToken.ThrowIfCancellationRequested();
+            var signature = ProjectScanSignature.Compute(projectPath);
+            if (!forceFullScan &&
+                cachedSignatures is not null &&
+                cachedSignatures.TryGetValue(projectPath, out var cachedSignature) &&
+                string.Equals(cachedSignature, signature, StringComparison.Ordinal))
+            {
+                rootResult.ReusedProjects++;
+                return new ProjectScanResult
+                {
+                    Name = new DirectoryInfo(projectPath).Name,
+                    Path = projectPath,
+                    ParentPath = parentPath,
+                    Kind = kind,
+                    ScanSignature = signature,
+                    IsUnchanged = true
+                };
+            }
+
+            rootResult.ScannedProjects++;
             var folderEntries = BuildFolderEntries(projectPath, matcher, _cancellationToken);
             var extraction = _descriptionExtractor.Extract(projectPath, folderEntries);
+            var git = _gitInfoReader.Read(projectPath);
+            var (todoCount, fixmeCount) = ProgressSignalScanner.ScanTodoCounts(projectPath);
+            var progressSignal = ProjectProgressCalculator.BuildSignal(
+                Guid.Empty,
+                projectPath,
+                git,
+                git.IsDirty ? 1 : 0,
+                git.IsDirty ? 1 : 0,
+                todoCount,
+                fixmeCount);
 
             return new ProjectScanResult
             {
@@ -208,18 +295,26 @@ public sealed class ProjectScanner : IProjectScanner
                 ParentPath = parentPath,
                 Kind = kind,
                 Extraction = extraction,
-                Git = _gitInfoReader.Read(projectPath),
+                Git = git,
+                ProgressSignal = progressSignal,
                 FolderEntries = folderEntries,
                 FolderCount = folderEntries.Count(entry => entry.IsDirectory),
-                FileCount = folderEntries.Count(entry => !entry.IsDirectory)
+                FileCount = folderEntries.Count(entry => !entry.IsDirectory),
+                ScanSignature = signature
             };
         }
 
         public IEnumerable<SubprojectCandidate> DiscoverSubprojects(
             string projectPath,
             string nearestProjectPath,
-            IgnoreMatcher matcher)
+            IgnoreMatcher matcher,
+            int depth)
         {
+            if (depth > MaxSubprojectDepth)
+            {
+                yield break;
+            }
+
             foreach (var child in EnumerateImmediateDirectories(projectPath, matcher)
                          .OrderBy(directory => directory.Name, StringComparer.OrdinalIgnoreCase))
             {
@@ -232,14 +327,18 @@ public sealed class ProjectScanner : IProjectScanner
                     yield return new SubprojectCandidate(child.FullName, nearestProjectPath);
                 }
 
-                foreach (var nested in DiscoverSubprojects(child.FullName, nextNearestProject, matcher))
+                foreach (var nested in DiscoverSubprojects(
+                             child.FullName,
+                             nextNearestProject,
+                             matcher,
+                             depth + 1))
                 {
                     yield return nested;
                 }
             }
         }
 
-        private static bool ContainsProjectMarker(string directory)
+        public static bool ContainsProjectMarker(string directory)
         {
             foreach (var marker in MarkerFileNames)
             {

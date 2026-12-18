@@ -1,5 +1,7 @@
 # Project Atlas
 
+![Project Atlas](assets/brand/png/projectatlas-wordmark-1200.png)
+
 Project Atlas is a local Windows engineering workspace manager. It indexes project folders across multiple roots, extracts project information from README and manifest files, displays folder structure and Git state, and keeps manual progress notes.
 
 ## Current scaffold
@@ -24,6 +26,23 @@ Project Atlas is a local Windows engineering workspace manager. It indexes proje
 - Modern light workspace with a card-based project overview optimized for high-DPI displays.
 - GitHub repository language distribution on project cards and full repository metadata in a dedicated GitHub tab.
 - Optional DPAPI-protected GitHub token for higher API limits and private repositories.
+- SQLite online database backups with automatic scheduling, retention, restore and safety backups.
+- Configurable application data directory with safe next-startup switching and no database overwrite.
+- Fixed project metadata: category, tags, favorite, lifecycle stage, priority, owner and project link, with filtering.
+- Extended multi-selection with batch exclude/restore, metadata updates and selected-root refresh.
+- Root sidebar entries show their full paths to distinguish identically named roots.
+- Unified global ComboBox, Slider, ProgressBar, CheckBox and ScrollBar theming.
+- Reduced false project discovery by requiring project markers or README for top-level folders and limiting nested discovery.
+- Clickable metric cards filter the workspace by all, online, missing or pending-summary projects.
+- Missing project records are excluded from the default list and total; missing records can be reviewed or explicitly cleaned up.
+- Project cards load the real executable/application icon with the Project Atlas icon as fallback.
+- Export the current filtered project list to Markdown, UTF-8 CSV or structured JSON, with optional excluded/missing records.
+- Startup scans reuse unchanged projects through persisted scan signatures; manual refresh forces a full scan.
+- Added a dashboard view with stage, priority, category, tech-stack, GitHub-language and root distributions plus click-through filters.
+- Project icons are loaded asynchronously with bounded executable discovery so large workspaces do not block startup.
+- Enhanced Git details with ahead/behind counts, upstream branch, detached HEAD state, recent commit timeline and open-remote action.
+- Added automatic progress signals with manual override, change alerts, project relationships, Ctrl+K command palette and opt-in AI summary settings.
+- Added category, tag and Git-status filters, clickable project links and unified theme color tokens.
 - Single-instance guard and local rolling application log.
 
 ## Requirements
@@ -52,6 +71,8 @@ Logs are written to:
 ```text
 %LOCALAPPDATA%\ProjectAtlas\Logs
 ```
+
+Data and backup settings are available from the **数据与备份** sidebar action. The active data location is stored in `%LOCALAPPDATA%\ProjectAtlas\data-location.json`; SQLite data remains under the selected data directory, never inside managed project roots.
 
 ## Publish
 

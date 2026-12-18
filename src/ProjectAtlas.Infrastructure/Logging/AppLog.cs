@@ -31,6 +31,9 @@ public static class AppLog
     public static void Information(string message) =>
         Log.Information(message);
 
+    public static void Warning(string message) =>
+        Log.Warning(message);
+
     public static void CloseAndFlush() =>
         Log.CloseAndFlush();
 }

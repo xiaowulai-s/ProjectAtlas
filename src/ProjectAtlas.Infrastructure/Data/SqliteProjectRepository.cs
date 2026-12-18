@@ -84,6 +84,14 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 manual_function_description TEXT NOT NULL DEFAULT '',
                 progress_percent INTEGER NOT NULL DEFAULT 0,
                 progress_note TEXT NOT NULL DEFAULT '',
+                manual_progress_override INTEGER NOT NULL DEFAULT 1,
+                category TEXT NOT NULL DEFAULT '',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                lifecycle_stage INTEGER NOT NULL DEFAULT 0,
+                priority INTEGER NOT NULL DEFAULT 1,
+                owner TEXT NOT NULL DEFAULT '',
+                project_url TEXT NOT NULL DEFAULT '',
                 tech_stack_json TEXT NOT NULL DEFAULT '[]',
                 scripts_json TEXT NOT NULL DEFAULT '[]',
                 entry_points_json TEXT NOT NULL DEFAULT '[]',
@@ -104,7 +112,12 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 last_commit_message TEXT NOT NULL DEFAULT '',
                 last_commit_at TEXT NULL,
                 remote_url TEXT NOT NULL DEFAULT '',
-                is_dirty INTEGER NOT NULL DEFAULT 0
+                is_dirty INTEGER NOT NULL DEFAULT 0,
+                ahead_count INTEGER NOT NULL DEFAULT 0,
+                behind_count INTEGER NOT NULL DEFAULT 0,
+                upstream_branch TEXT NOT NULL DEFAULT '',
+                is_detached_head INTEGER NOT NULL DEFAULT 0,
+                recent_commits_json TEXT NOT NULL DEFAULT '[]'
             );
 
             CREATE TABLE IF NOT EXISTS github_cache (
@@ -168,6 +181,43 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 value TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS project_scan_cache (
+                project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                signature TEXT NOT NULL,
+                checked_at TEXT NOT NULL,
+                last_full_scan_at TEXT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS project_progress_signals (
+                project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                last_commit_at TEXT NULL,
+                commits_last_30_days INTEGER NOT NULL DEFAULT 0,
+                uncommitted_changes INTEGER NOT NULL DEFAULT 0,
+                uncommitted_files INTEGER NOT NULL DEFAULT 0,
+                todo_count INTEGER NOT NULL DEFAULT 0,
+                fixme_count INTEGER NOT NULL DEFAULT 0,
+                suggested_progress INTEGER NOT NULL DEFAULT 0,
+                signal_fingerprint TEXT NOT NULL DEFAULT '',
+                calculated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS project_links (
+                id TEXT PRIMARY KEY,
+                source_project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                target_project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                link_type INTEGER NOT NULL DEFAULT 0,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS project_ai_summaries (
+                project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                summary TEXT NOT NULL DEFAULT '',
+                model TEXT NOT NULL DEFAULT '',
+                source_scope TEXT NOT NULL DEFAULT '',
+                generated_at TEXT NOT NULL
+            );
+
             INSERT OR IGNORE INTO app_meta(key, value) VALUES ('schema_version', '1');
             """;
 
@@ -199,10 +249,55 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 cancellationToken: cancellationToken));
         }
 
+        var profileColumns = (await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT name FROM pragma_table_info('profiles');",
+            cancellationToken: cancellationToken))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var profileColumnMigrations = new (string Name, string Sql)[]
+        {
+            ("category", "ALTER TABLE profiles ADD COLUMN category TEXT NOT NULL DEFAULT '';"),
+            ("tags_json", "ALTER TABLE profiles ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';"),
+            ("is_favorite", "ALTER TABLE profiles ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;"),
+            ("lifecycle_stage", "ALTER TABLE profiles ADD COLUMN lifecycle_stage INTEGER NOT NULL DEFAULT 0;"),
+            ("priority", "ALTER TABLE profiles ADD COLUMN priority INTEGER NOT NULL DEFAULT 1;"),
+            ("owner", "ALTER TABLE profiles ADD COLUMN owner TEXT NOT NULL DEFAULT '';"),
+            ("project_url", "ALTER TABLE profiles ADD COLUMN project_url TEXT NOT NULL DEFAULT '';"),
+            ("manual_progress_override", "ALTER TABLE profiles ADD COLUMN manual_progress_override INTEGER NOT NULL DEFAULT 1;")
+        };
+        foreach (var migration in profileColumnMigrations)
+        {
+            if (!profileColumns.Contains(migration.Name))
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    migration.Sql,
+                    cancellationToken: cancellationToken));
+            }
+        }
+
+        var gitColumns = (await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT name FROM pragma_table_info('git_cache');",
+            cancellationToken: cancellationToken))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var gitColumnMigrations = new (string Name, string Sql)[]
+        {
+            ("ahead_count", "ALTER TABLE git_cache ADD COLUMN ahead_count INTEGER NOT NULL DEFAULT 0;"),
+            ("behind_count", "ALTER TABLE git_cache ADD COLUMN behind_count INTEGER NOT NULL DEFAULT 0;"),
+            ("upstream_branch", "ALTER TABLE git_cache ADD COLUMN upstream_branch TEXT NOT NULL DEFAULT '';"),
+            ("is_detached_head", "ALTER TABLE git_cache ADD COLUMN is_detached_head INTEGER NOT NULL DEFAULT 0;"),
+            ("recent_commits_json", "ALTER TABLE git_cache ADD COLUMN recent_commits_json TEXT NOT NULL DEFAULT '[]';")
+        };
+        foreach (var migration in gitColumnMigrations)
+        {
+            if (!gitColumns.Contains(migration.Name))
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    migration.Sql,
+                    cancellationToken: cancellationToken));
+            }
+        }
+
         await connection.ExecuteAsync(new CommandDefinition(
             """
             INSERT INTO app_meta(key, value)
-            VALUES('schema_version', '3')
+            VALUES('schema_version', '7')
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """,
             cancellationToken: cancellationToken));
@@ -323,6 +418,32 @@ public sealed class SqliteProjectRepository : IProjectRepository
             cancellationToken: cancellationToken));
         var githubCaches = githubRows.ToDictionary(row => row.ProjectId, MapGitHub);
 
+        var signalRows = await connection.QueryAsync<ProgressSignalRow>(new CommandDefinition(
+            "SELECT * FROM project_progress_signals;",
+            cancellationToken: cancellationToken));
+        var signals = signalRows.ToDictionary(
+            row => row.ProjectId,
+            MapProgressSignal,
+            StringComparer.OrdinalIgnoreCase);
+
+        var linkRows = await connection.QueryAsync<ProjectLinkRow>(new CommandDefinition(
+            "SELECT * FROM project_links;",
+            cancellationToken: cancellationToken));
+        var linksBySource = linkRows
+            .GroupBy(row => row.SourceProjectId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(MapProjectLink).ToList(),
+                StringComparer.OrdinalIgnoreCase);
+
+        var aiRows = await connection.QueryAsync<AiSummaryRow>(new CommandDefinition(
+            "SELECT * FROM project_ai_summaries;",
+            cancellationToken: cancellationToken));
+        var aiSummaries = aiRows.ToDictionary(
+            row => row.ProjectId,
+            MapAiSummary,
+            StringComparer.OrdinalIgnoreCase);
+
         return projectRows.Select(row =>
         {
             var project = MapProject(row);
@@ -339,6 +460,21 @@ public sealed class SqliteProjectRepository : IProjectRepository
             if (githubCaches.TryGetValue(row.Id, out var github))
             {
                 project.GitHub = github;
+            }
+
+            if (signals.TryGetValue(row.Id, out var signal))
+            {
+                project.ProgressSignal = signal;
+            }
+
+            if (linksBySource.TryGetValue(row.Id, out var links))
+            {
+                project.Links = links;
+            }
+
+            if (aiSummaries.TryGetValue(row.Id, out var ai))
+            {
+                project.AiSummary = ai;
             }
 
             return project;
@@ -483,6 +619,27 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 var projectId = existing?.Id ?? Guid.NewGuid().ToString("N");
                 pathToProjectId[project.Path] = projectId;
 
+                if (project.IsUnchanged && existing is not null)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(
+                        """
+                        INSERT INTO project_scan_cache(project_id, signature, checked_at, last_full_scan_at)
+                        VALUES(@ProjectId, @Signature, @CheckedAt, NULL)
+                        ON CONFLICT(project_id) DO UPDATE SET
+                            signature = excluded.signature,
+                            checked_at = excluded.checked_at;
+                        """,
+                        new
+                        {
+                            ProjectId = projectId,
+                            Signature = project.ScanSignature,
+                            CheckedAt = now
+                        },
+                        transaction,
+                        cancellationToken: cancellationToken));
+                    continue;
+                }
+
                 Guid? parentId = null;
                 if (!string.IsNullOrWhiteSpace(project.ParentPath) &&
                     pathToProjectId.TryGetValue(project.ParentPath, out var parentValue))
@@ -569,6 +726,48 @@ public sealed class SqliteProjectRepository : IProjectRepository
                     project.Git,
                     cancellationToken);
 
+                if (project.ProgressSignal is not null)
+                {
+                    var signal = project.ProgressSignal;
+                    signal.ProjectId = Guid.Parse(projectId);
+                    await connection.ExecuteAsync(new CommandDefinition(
+                        """
+                        INSERT INTO project_progress_signals(
+                            project_id, last_commit_at, commits_last_30_days,
+                            uncommitted_changes, uncommitted_files, todo_count, fixme_count,
+                            suggested_progress, signal_fingerprint, calculated_at)
+                        VALUES(
+                            @ProjectId, @LastCommitAt, @CommitsLast30Days,
+                            @UncommittedChanges, @UncommittedFiles, @TodoCount, @FixmeCount,
+                            @SuggestedProgress, @SignalFingerprint, @CalculatedAt)
+                        ON CONFLICT(project_id) DO UPDATE SET
+                            last_commit_at = excluded.last_commit_at,
+                            commits_last_30_days = excluded.commits_last_30_days,
+                            uncommitted_changes = excluded.uncommitted_changes,
+                            uncommitted_files = excluded.uncommitted_files,
+                            todo_count = excluded.todo_count,
+                            fixme_count = excluded.fixme_count,
+                            suggested_progress = excluded.suggested_progress,
+                            signal_fingerprint = excluded.signal_fingerprint,
+                            calculated_at = excluded.calculated_at;
+                        """,
+                        new
+                        {
+                            ProjectId = projectId,
+                            LastCommitAt = signal.LastCommitAt?.ToString("O"),
+                            signal.CommitsLast30Days,
+                            signal.UncommittedChanges,
+                            signal.UncommittedFiles,
+                            signal.TodoCount,
+                            signal.FixmeCount,
+                            signal.SuggestedProgress,
+                            signal.SignalFingerprint,
+                            CalculatedAt = signal.CalculatedAt.ToString("O")
+                        },
+                        transaction,
+                        cancellationToken: cancellationToken));
+                }
+
                 await UpsertTreeSnapshotAsync(
                     connection,
                     transaction,
@@ -576,6 +775,25 @@ public sealed class SqliteProjectRepository : IProjectRepository
                     project.FolderEntries,
                     scanResult.ScannedAt,
                     cancellationToken);
+
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    INSERT INTO project_scan_cache(project_id, signature, checked_at, last_full_scan_at)
+                    VALUES(@ProjectId, @Signature, @CheckedAt, @LastFullScanAt)
+                    ON CONFLICT(project_id) DO UPDATE SET
+                        signature = excluded.signature,
+                        checked_at = excluded.checked_at,
+                        last_full_scan_at = excluded.last_full_scan_at;
+                    """,
+                    new
+                    {
+                        ProjectId = projectId,
+                        Signature = project.ScanSignature,
+                        CheckedAt = now,
+                        LastFullScanAt = now
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
             }
 
             foreach (var existing in existingRows.Where(row =>
@@ -634,7 +852,15 @@ public sealed class SqliteProjectRepository : IProjectRepository
             SET manual_description = @ManualDescription,
                 manual_function_description = @ManualFunctionDescription,
                 progress_percent = @ProgressPercent,
-                progress_note = @ProgressNote
+                progress_note = @ProgressNote,
+                manual_progress_override = @ManualProgressOverride,
+                category = @Category,
+                tags_json = @TagsJson,
+                is_favorite = @IsFavorite,
+                lifecycle_stage = @LifecycleStage,
+                priority = @Priority,
+                owner = @Owner,
+                project_url = @ProjectUrl
             WHERE project_id = @ProjectId;
             """,
             new
@@ -643,9 +869,37 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 profile.ManualDescription,
                 profile.ManualFunctionDescription,
                 ProgressPercent = Math.Clamp(profile.ProgressPercent, 0, 100),
-                profile.ProgressNote
+                profile.ProgressNote,
+                ManualProgressOverride = profile.ManualProgressOverride ? 1 : 0,
+                Category = profile.Category.Trim(),
+                TagsJson = JsonSerializer.Serialize(NormalizeTags(profile.Tags)),
+                IsFavorite = profile.IsFavorite ? 1 : 0,
+                LifecycleStage = (int)profile.LifecycleStage,
+                Priority = (int)profile.Priority,
+                Owner = profile.Owner.Trim(),
+                ProjectUrl = profile.ProjectUrl.Trim()
             },
             cancellationToken: cancellationToken));
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> GetProjectScanSignaturesAsync(
+        Guid rootId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<ScanSignatureRow>(new CommandDefinition(
+            """
+            SELECT p.path, c.signature
+            FROM project_scan_cache c
+            JOIN projects p ON p.id = c.project_id
+            WHERE p.root_id = @RootId;
+            """,
+            new { RootId = rootId.ToString("N") },
+            cancellationToken: cancellationToken));
+        return rows.ToDictionary(
+            row => row.Path,
+            row => row.Signature,
+            StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task SetProjectExcludedAsync(
@@ -662,6 +916,281 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 IsExcluded = isExcluded ? 1 : 0
             },
             cancellationToken: cancellationToken));
+    }
+
+    public async Task SaveProgressSignalAsync(
+        ProjectProgressSignal signal,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO project_progress_signals(
+                project_id, last_commit_at, commits_last_30_days,
+                uncommitted_changes, uncommitted_files, todo_count, fixme_count,
+                suggested_progress, signal_fingerprint, calculated_at)
+            VALUES(
+                @ProjectId, @LastCommitAt, @CommitsLast30Days,
+                @UncommittedChanges, @UncommittedFiles, @TodoCount, @FixmeCount,
+                @SuggestedProgress, @SignalFingerprint, @CalculatedAt)
+            ON CONFLICT(project_id) DO UPDATE SET
+                last_commit_at = excluded.last_commit_at,
+                commits_last_30_days = excluded.commits_last_30_days,
+                uncommitted_changes = excluded.uncommitted_changes,
+                uncommitted_files = excluded.uncommitted_files,
+                todo_count = excluded.todo_count,
+                fixme_count = excluded.fixme_count,
+                suggested_progress = excluded.suggested_progress,
+                signal_fingerprint = excluded.signal_fingerprint,
+                calculated_at = excluded.calculated_at;
+            """,
+            new
+            {
+                ProjectId = signal.ProjectId.ToString("N"),
+                LastCommitAt = signal.LastCommitAt?.ToString("O"),
+                signal.CommitsLast30Days,
+                signal.UncommittedChanges,
+                signal.UncommittedFiles,
+                signal.TodoCount,
+                signal.FixmeCount,
+                signal.SuggestedProgress,
+                signal.SignalFingerprint,
+                CalculatedAt = signal.CalculatedAt.ToString("O")
+            },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<IReadOnlyList<ProjectLink>> GetProjectLinksAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<ProjectLinkRow>(new CommandDefinition(
+            "SELECT * FROM project_links WHERE source_project_id = @ProjectId OR target_project_id = @ProjectId;",
+            new { ProjectId = projectId.ToString("N") },
+            cancellationToken: cancellationToken));
+        return rows.Select(MapProjectLink).ToList();
+    }
+
+    public async Task AddProjectLinkAsync(
+        ProjectLink link,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO project_links(id, source_project_id, target_project_id, link_type, note, created_at)
+            VALUES(@Id, @SourceProjectId, @TargetProjectId, @LinkType, @Note, @CreatedAt);
+            """,
+            new
+            {
+                Id = link.Id.ToString("N"),
+                SourceProjectId = link.SourceProjectId.ToString("N"),
+                TargetProjectId = link.TargetProjectId.ToString("N"),
+                LinkType = (int)link.Type,
+                link.Note,
+                CreatedAt = link.CreatedAt.ToString("O")
+            },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task RemoveProjectLinkAsync(
+        Guid linkId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM project_links WHERE id = @Id;",
+            new { Id = linkId.ToString("N") },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task SaveAiSummaryAsync(
+        ProjectAiSummary summary,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO project_ai_summaries(project_id, summary, model, source_scope, generated_at)
+            VALUES(@ProjectId, @Summary, @Model, @SourceScope, @GeneratedAt)
+            ON CONFLICT(project_id) DO UPDATE SET
+                summary = excluded.summary,
+                model = excluded.model,
+                source_scope = excluded.source_scope,
+                generated_at = excluded.generated_at;
+            """,
+            new
+            {
+                ProjectId = summary.ProjectId.ToString("N"),
+                summary.Summary,
+                summary.Model,
+                summary.SourceScope,
+                GeneratedAt = summary.GeneratedAt.ToString("O")
+            },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task SetProjectsExcludedAsync(
+        IReadOnlyCollection<Guid> projectIds,
+        bool isExcluded,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = projectIds
+            .Distinct()
+            .Select(projectId => projectId.ToString("N"))
+            .ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "UPDATE projects SET is_excluded = @IsExcluded WHERE id IN @Ids;",
+                new
+                {
+                    IsExcluded = isExcluded ? 1 : 0,
+                    Ids = ids
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task UpdateProjectMetadataBatchAsync(
+        ProjectBatchUpdate update,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = update.ProjectIds
+            .Distinct()
+            .Select(projectId => projectId.ToString("N"))
+            .ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var tags = NormalizeTags(update.Tags);
+        var tagsJson = JsonSerializer.Serialize(tags);
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            if (update.IsFavorite is { } isFavorite)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    UPDATE profiles
+                    SET is_favorite = @IsFavorite
+                    WHERE project_id IN @Ids;
+                    """,
+                    new
+                    {
+                        IsFavorite = isFavorite ? 1 : 0,
+                        Ids = ids
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+
+            if (update.LifecycleStage is { } lifecycleStage)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    UPDATE profiles
+                    SET lifecycle_stage = @LifecycleStage
+                    WHERE project_id IN @Ids;
+                    """,
+                    new
+                    {
+                        LifecycleStage = (int)lifecycleStage,
+                        Ids = ids
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+
+            if (update.Priority is { } priority)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    UPDATE profiles
+                    SET priority = @Priority
+                    WHERE project_id IN @Ids;
+                    """,
+                    new
+                    {
+                        Priority = (int)priority,
+                        Ids = ids
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+
+            if (update.ReplaceTags)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    UPDATE profiles
+                    SET tags_json = @TagsJson
+                    WHERE project_id IN @Ids;
+                    """,
+                    new
+                    {
+                        TagsJson = tagsJson,
+                        Ids = ids
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+            else if (tags.Count > 0)
+            {
+                var rows = await connection.QueryAsync<ProfileRow>(new CommandDefinition(
+                    """
+                    SELECT project_id, tags_json
+                    FROM profiles
+                    WHERE project_id IN @Ids;
+                    """,
+                    new { Ids = ids },
+                    transaction,
+                    cancellationToken: cancellationToken));
+                foreach (var row in rows)
+                {
+                    var merged = NormalizeTags(
+                        DeserializeList(row.TagsJson).Concat(tags));
+                    await connection.ExecuteAsync(new CommandDefinition(
+                        """
+                        UPDATE profiles
+                        SET tags_json = @TagsJson
+                        WHERE project_id = @ProjectId;
+                        """,
+                        new
+                        {
+                            ProjectId = row.ProjectId,
+                            TagsJson = JsonSerializer.Serialize(merged)
+                        },
+                        transaction,
+                        cancellationToken: cancellationToken));
+                }
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
     }
 
     public async Task RelocateProjectTreeAsync(
@@ -1283,10 +1812,14 @@ public sealed class SqliteProjectRepository : IProjectRepository
             """
             INSERT INTO git_cache(
                 project_id, is_repository, branch, last_commit_sha,
-                last_commit_message, last_commit_at, remote_url, is_dirty)
+                last_commit_message, last_commit_at, remote_url, is_dirty,
+                ahead_count, behind_count, upstream_branch, is_detached_head,
+                recent_commits_json)
             VALUES(
                 @ProjectId, @IsRepository, @Branch, @LastCommitSha,
-                @LastCommitMessage, @LastCommitAt, @RemoteUrl, @IsDirty)
+                @LastCommitMessage, @LastCommitAt, @RemoteUrl, @IsDirty,
+                @AheadCount, @BehindCount, @UpstreamBranch, @IsDetachedHead,
+                @RecentCommitsJson)
             ON CONFLICT(project_id) DO UPDATE SET
                 is_repository = excluded.is_repository,
                 branch = excluded.branch,
@@ -1294,7 +1827,12 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 last_commit_message = excluded.last_commit_message,
                 last_commit_at = excluded.last_commit_at,
                 remote_url = excluded.remote_url,
-                is_dirty = excluded.is_dirty;
+                is_dirty = excluded.is_dirty,
+                ahead_count = excluded.ahead_count,
+                behind_count = excluded.behind_count,
+                upstream_branch = excluded.upstream_branch,
+                is_detached_head = excluded.is_detached_head,
+                recent_commits_json = excluded.recent_commits_json;
             """,
             new
             {
@@ -1305,7 +1843,12 @@ public sealed class SqliteProjectRepository : IProjectRepository
                 git.LastCommitMessage,
                 LastCommitAt = git.LastCommitAt?.ToString("O"),
                 git.RemoteUrl,
-                IsDirty = git.IsDirty ? 1 : 0
+                IsDirty = git.IsDirty ? 1 : 0,
+                git.AheadCount,
+                git.BehindCount,
+                git.UpstreamBranch,
+                IsDetachedHead = git.IsDetachedHead ? 1 : 0,
+                RecentCommitsJson = JsonSerializer.Serialize(git.RecentCommits)
             },
             transaction,
             cancellationToken: cancellationToken));
@@ -1402,6 +1945,18 @@ public sealed class SqliteProjectRepository : IProjectRepository
             ManualFunctionDescription = row.ManualFunctionDescription,
             ProgressPercent = row.ProgressPercent,
             ProgressNote = row.ProgressNote,
+            ManualProgressOverride = row.ManualProgressOverride != 0,
+            Category = row.Category,
+            Tags = NormalizeTags(DeserializeList(row.TagsJson)),
+            IsFavorite = row.IsFavorite != 0,
+            LifecycleStage = Enum.IsDefined(typeof(ProjectLifecycleStage), row.LifecycleStage)
+                ? (ProjectLifecycleStage)row.LifecycleStage
+                : ProjectLifecycleStage.Planning,
+            Priority = Enum.IsDefined(typeof(ProjectPriority), row.Priority)
+                ? (ProjectPriority)row.Priority
+                : ProjectPriority.Medium,
+            Owner = row.Owner,
+            ProjectUrl = row.ProjectUrl,
             TechStack = DeserializeList(row.TechStackJson),
             Scripts = DeserializeList(row.ScriptsJson),
             EntryPoints = DeserializeList(row.EntryPointsJson),
@@ -1423,8 +1978,68 @@ public sealed class SqliteProjectRepository : IProjectRepository
             LastCommitMessage = row.LastCommitMessage,
             LastCommitAt = ParseDate(row.LastCommitAt),
             RemoteUrl = row.RemoteUrl,
-            IsDirty = row.IsDirty != 0
+            IsDirty = row.IsDirty != 0,
+            AheadCount = row.AheadCount,
+            BehindCount = row.BehindCount,
+            UpstreamBranch = row.UpstreamBranch,
+            IsDetachedHead = row.IsDetachedHead != 0,
+            RecentCommits = DeserializeRecentCommits(row.RecentCommitsJson)
         };
+
+    private static ProjectProgressSignal MapProgressSignal(ProgressSignalRow row) =>
+        new()
+        {
+            ProjectId = Guid.ParseExact(row.ProjectId, "N"),
+            LastCommitAt = ParseDate(row.LastCommitAt),
+            CommitsLast30Days = row.CommitsLast30Days,
+            UncommittedChanges = row.UncommittedChanges,
+            UncommittedFiles = row.UncommittedFiles,
+            TodoCount = row.TodoCount,
+            FixmeCount = row.FixmeCount,
+            SuggestedProgress = row.SuggestedProgress,
+            SignalFingerprint = row.SignalFingerprint,
+            CalculatedAt = ParseDate(row.CalculatedAt) ?? DateTimeOffset.MinValue
+        };
+
+    private static ProjectLink MapProjectLink(ProjectLinkRow row) =>
+        new()
+        {
+            Id = Guid.ParseExact(row.Id, "N"),
+            SourceProjectId = Guid.ParseExact(row.SourceProjectId, "N"),
+            TargetProjectId = Guid.ParseExact(row.TargetProjectId, "N"),
+            Type = Enum.IsDefined(typeof(ProjectLinkType), row.LinkType)
+                ? (ProjectLinkType)row.LinkType
+                : ProjectLinkType.Related,
+            Note = row.Note,
+            CreatedAt = ParseDate(row.CreatedAt) ?? DateTimeOffset.MinValue
+        };
+
+    private static ProjectAiSummary MapAiSummary(AiSummaryRow row) =>
+        new()
+        {
+            ProjectId = Guid.ParseExact(row.ProjectId, "N"),
+            Summary = row.Summary,
+            Model = row.Model,
+            SourceScope = row.SourceScope,
+            GeneratedAt = ParseDate(row.GeneratedAt) ?? DateTimeOffset.MinValue
+        };
+
+    private static List<GitCommitSummary> DeserializeRecentCommits(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<GitCommitSummary>>(json) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
 
     private static GitHubRepositoryCache MapGitHub(GitHubRow row) =>
         new()
@@ -1475,6 +2090,14 @@ public sealed class SqliteProjectRepository : IProjectRepository
             return [];
         }
     }
+
+    private static List<string> NormalizeTags(IEnumerable<string> tags) =>
+        tags
+            .Select(tag => tag.Trim())
+            .Where(tag => tag.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     private static List<GitHubLanguageShare> DeserializeLanguages(string json)
     {
@@ -1548,6 +2171,14 @@ internal sealed class ProfileRow
     public string ManualFunctionDescription { get; set; } = string.Empty;
     public int ProgressPercent { get; set; }
     public string ProgressNote { get; set; } = string.Empty;
+    public int ManualProgressOverride { get; set; } = 1;
+    public string Category { get; set; } = string.Empty;
+    public string TagsJson { get; set; } = "[]";
+    public int IsFavorite { get; set; }
+    public int LifecycleStage { get; set; }
+    public int Priority { get; set; } = 1;
+    public string Owner { get; set; } = string.Empty;
+    public string ProjectUrl { get; set; } = string.Empty;
     public string TechStackJson { get; set; } = "[]";
     public string ScriptsJson { get; set; } = "[]";
     public string EntryPointsJson { get; set; } = "[]";
@@ -1570,6 +2201,44 @@ internal sealed class GitRow
     public string? LastCommitAt { get; set; }
     public string RemoteUrl { get; set; } = string.Empty;
     public int IsDirty { get; set; }
+    public int AheadCount { get; set; }
+    public int BehindCount { get; set; }
+    public string UpstreamBranch { get; set; } = string.Empty;
+    public int IsDetachedHead { get; set; }
+    public string RecentCommitsJson { get; set; } = "[]";
+}
+
+internal sealed class ProgressSignalRow
+{
+    public string ProjectId { get; set; } = string.Empty;
+    public string? LastCommitAt { get; set; }
+    public int CommitsLast30Days { get; set; }
+    public int UncommittedChanges { get; set; }
+    public int UncommittedFiles { get; set; }
+    public int TodoCount { get; set; }
+    public int FixmeCount { get; set; }
+    public int SuggestedProgress { get; set; }
+    public string SignalFingerprint { get; set; } = string.Empty;
+    public string CalculatedAt { get; set; } = string.Empty;
+}
+
+internal sealed class ProjectLinkRow
+{
+    public string Id { get; set; } = string.Empty;
+    public string SourceProjectId { get; set; } = string.Empty;
+    public string TargetProjectId { get; set; } = string.Empty;
+    public int LinkType { get; set; }
+    public string Note { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = string.Empty;
+}
+
+internal sealed class AiSummaryRow
+{
+    public string ProjectId { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
+    public string SourceScope { get; set; } = string.Empty;
+    public string GeneratedAt { get; set; } = string.Empty;
 }
 
 internal sealed class GitHubRow
@@ -1589,6 +2258,12 @@ internal sealed class GitHubRow
     public string FetchedAt { get; set; } = string.Empty;
     public string? MetadataFetchedAt { get; set; }
     public string? LastError { get; set; }
+}
+
+internal sealed class ScanSignatureRow
+{
+    public string Path { get; set; } = string.Empty;
+    public string Signature { get; set; } = string.Empty;
 }
 
 internal sealed class IgnoreRuleRow

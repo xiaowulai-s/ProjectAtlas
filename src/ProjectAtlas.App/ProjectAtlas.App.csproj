@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\ProjectAtlas.Core\ProjectAtlas.Core.csproj" />
@@ -10,6 +10,11 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="..\..\assets\brand\png\projectatlas-app-icon-32.png" Link="Assets\projectatlas-app-icon-32.png" />
+    <Resource Include="..\..\assets\brand\ico\projectatlas.ico" Link="Assets\projectatlas.ico" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -18,6 +23,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>..\..\assets\brand\ico\projectatlas.ico</ApplicationIcon>
   </PropertyGroup>
 
 </Project>

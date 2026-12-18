@@ -7,12 +7,14 @@ public sealed class RootFilterItemViewModel : ObservableObject
     public RootFilterItemViewModel(
         Guid? rootId,
         string name,
+        string path,
         string subtitle,
         bool isAvailable,
         int projectCount)
     {
         RootId = rootId;
         Name = name;
+        Path = path;
         Subtitle = subtitle;
         IsAvailable = isAvailable;
         ProjectCount = projectCount;
@@ -21,6 +23,12 @@ public sealed class RootFilterItemViewModel : ObservableObject
     public Guid? RootId { get; }
 
     public string Name { get; }
+
+    public string Path { get; }
+
+    public bool HasPath => !string.IsNullOrWhiteSpace(Path);
+
+    public string PathDisplay => Path;
 
     public string Subtitle { get; private set; }
 
